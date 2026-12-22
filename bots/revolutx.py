@@ -54,6 +54,7 @@ UDSVING = .15                                         # de vilde mønter: højes
 HURTIG = (.004, 0.)                                   # det samme to tal i udgaven med hurtigt salg, valgt efter den hårde regning på januar-juni
 BEGGE_VEJE = (.004, .8, 14400, -.001)                 # udgaven, der også sælger til købsbud: under, over, levetid, og så langt over Binance skal købsbuddet mindst ligge. Valgt på samme måde
 FORSINKET, TOLERANCE = 3, .0003                       # tiendedele sekund; så meget må et bud ligge forkert, før det flyttes
+DYBT, DYBE_BUD, DYBT_HUSK = .02, 5, 6                 # udgaven med dybe købsbud: så langt under kursen, antal bud ad gangen, og efter så mange timer tæller et dybt salg halvt, når parrene vælges. Valgt på samme måde
 TAKER, MAKER, UDNYT = .0009, 0., .0011                # Revolut X' gebyrer, og hvor skævt et bud skal ligge, før andre kan tjene på det
 S, TRIN = 86400, 864000                               # sekunder og tiendedele sekund på et døgn
 REVOLUT = "https://revx.revolut.com/api"

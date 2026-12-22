@@ -522,10 +522,10 @@ class Boers:
 
     def handler_siden(self, ms, sider=10):
         self.nu += 1
-        return [(self.start + t, p, kurs, 10.) for t, p, kurs in self.koeb if ms / 1000 < self.start + t <= self.nu]
+        return [(self.start + t, p, kurs, *(maengde or [10.])) for t, p, kurs, *maengde in self.koeb if ms / 1000 < self.start + t <= self.nu]
 
-    def koer(self, *konti, minutter=5):
-        return revolutx_live.koer(["AAA/USD"], np.array([.01]), konti, minutter, self)
+    def koer(self, *konti, minutter=5, **k):
+        return revolutx_live.koer(["AAA/USD"], np.array([.01]), konti, minutter, self, **k)
 
 
 def test_live_buys_the_forgotten_ask(monkeypatch):
@@ -631,12 +631,49 @@ def test_live_drops_coins_with_coarse_prices(monkeypatch):
     assert revolutx_live.fine() == {"AAA", "BBB"}
 
 
+def test_live_deep_bids(monkeypatch):
+    # Kursen er 100, og buddet ligger 2 % under, på 98. Et salg til 98 når ikke forbi os. Et salg på 0,01 mønt til 97,5 giver os 0,01 mønt, og det næste fylder resten af buddet.
+    alle = type("V", (), dict(maa=lambda self, t: np.array([True]), handel=lambda self, *a: None))()
+    k, h = revolutx_live.Dyb("a", 145., 0., 0., 0., False, *revolutx.BEGGE_VEJE), revolutx_live.Dyb("b", 145., 0., .0009, 0., True, *revolutx.BEGGE_VEJE)
+    salg = revolutx_live.DybeSalg(["AAA/USD"])
+    _, set_, naaet = Boers(monkeypatch, koeb=[(180, "AAA/USD", 98., -10.), (181, "AAA/USD", 97.5, -.01), (182, "AAA/USD", 97.5, -10.), (199, "AAA/USD", 101.)]).koer(k, h, vilde=alle, dybe=salg)
+    v = 145 / revolutx.DYBE_BUD
+    assert set_ == {2: 2} and naaet == {2: 2} and salg.tal[0] == pytest.approx(2, abs=.01)
+    for konto, gebyr in ((k, 0.), (h, .0009)):
+        assert len(konto.handler) == 1 and konto.handler[0]["maade"] == "fast" and konto.handler[0]["koebskurs"] == pytest.approx(98.) and not konto.ejer
+        assert konto.penge == pytest.approx(145 - v * (1 + gebyr) + v / 98 * 100.17 * (1 - gebyr), abs=.02)
+
+
+def test_live_deep_bid_is_picked_off(monkeypatch):
+    # Falder kursen forbi buddet, før vi når at flytte det, får vi mønten for dyrt.
+    k = revolutx_live.Dyb("a", 145., 0., 0., 0., False, *revolutx.BEGGE_VEJE)
+    k.byd(0, np.array([100.]), np.array([.01]), [0])
+    k.byd(1, np.array([98.5]), np.array([.01]), [0])
+    assert not k.ejer and k.bud[0][1][-1][1] == 96.53
+    k.byd(2, np.array([96.]), np.array([.01]), [0])
+    assert k.ejer[0]["brugt"] == pytest.approx(29) and k.penge == pytest.approx(116) and k.ramte == 1 and 0 not in k.bud              # der er højst en femtedel af kontoen i et par
+
+
+def test_live_deep_bids_follow_the_deep_sales():
+    # Buddene ligger dér, hvor der sidst er solgt dybt, og ellers i de mest handlede par. Det huskes fra kørsel til kørsel og tæller halvt efter seks timer.
+    par = [f"M{i}/USD" for i in range(30)]
+    s = revolutx_live.DybeSalg(par, dict(tid=6e7 - 21600, salg={"M20/USD": 4., "M25/USD": .06, "VÆK/USD": 9.}))
+    maa = np.arange(30) != 1
+    s.nyt(6e7, np.full(30, 100.), maa)
+    assert s.valgt == [20, 0, 2, 3, 4] and s.tal[20] == pytest.approx(2)
+    for t, kurs, maengde in ((6e7 + .2, 97., -1.), (6e7 + 1, 98.5, -1.), (6e7 + 1, 97., 1.), (6e7 + 1, 97., -1.)):                  # for tidligt, ikke dybt nok, et køb, et dybt salg
+        s.handel(29, t, kurs, maengde)
+    s.nyt(6e7 + 60, np.full(30, 100.), maa)
+    assert s.set == 1 and s.valgt[:3] == [20, 29, 0]
+    assert s.gem() == dict(tid=6e7 + 60, salg={"M20/USD": pytest.approx(2, abs=.01), "M29/USD": pytest.approx(1, abs=.01)})
+
+
 def test_live_accounts(tmp_path, monkeypatch):
     monkeypatch.setattr(revolutx_live, "vaelg", lambda dag: (["AAA/USD"], np.array([.01])))
     monkeypatch.setattr(revolutx_live, "Binance", lambda moenter, *a: type("T", (), dict(start=lambda self: None))())
     kaldt = []
 
-    def koer(par, trin, konti, minutter, kurser, vilde):
+    def koer(par, trin, konti, minutter, kurser, vilde, dybe):
         kaldt.append((konti[0].start, konti[-1].navn, konti[-1].start, len(konti)))
         for k in konti:
             k.penge *= 1.02 if k.vild else 1.01

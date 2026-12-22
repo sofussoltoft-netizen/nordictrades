@@ -1,6 +1,6 @@
 name: Revolut X live
 
-# Prøver glemte bud live på de rigtige bud døgnet rundt. Hver kørsel varer godt fem timer og starter selv den næste, fordi GitHub springer de fleste planlagte kørsler over.
+# Prøver glemte bud og dybe bud live på de rigtige bud døgnet rundt, på hver sin maskine. Hver kørsel varer godt fem timer og starter selv den næste, fordi GitHub springer de fleste planlagte kørsler over.
 # Imens starter den også hjemmesiden og det daglige regnestykke. Kræver ingen nøgler. Vil du stoppe den, så slå denne workflow fra på GitHub.
 on:
   schedule:
@@ -26,6 +26,10 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        udgave: ["", dybe]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,6 +39,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -q -r requirements.txt
       - name: Uret, der starter de andre kørsler
+        if: matrix.udgave == ''
         run: |
           echo "BEGYNDT=$(date +%s)" >> "$GITHUB_ENV"
           start() { gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$1/dispatches" -f ref=main; }
@@ -45,7 +50,7 @@ jobs:
       - name: Livebotten
         id: bot
         continue-on-error: true
-        run: python -m bots.revolutx_live "$MINUTTER"
+        run: python -m bots.revolutx_live "$MINUTTER" ${{ matrix.udgave }}
         env:
           MINUTTER: ${{ inputs.minutter || '320' }}
           GH_TOKEN: ""
@@ -61,7 +66,7 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/bots.yml/dispatches" -f ref=main     # opdater hjemmesiden
           fi
       - name: Start den næste
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.udgave == '' }}
         run: |
           [[ "$(date -u +%F)" > "$SIDSTE_DAG" ]] && exit 0
           [ $(($(date +%s) - BEGYNDT)) -gt 3000 ] || sleep 900                     # gik noget galt med det samme, så vent lidt

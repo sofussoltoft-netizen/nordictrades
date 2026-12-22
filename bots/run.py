@@ -126,7 +126,7 @@ def main(now=None):
     extra = {}
     for navn, f in (("short", lambda: short.site_data(*short.update(DATA, now))), ("nasdaq", lambda: nasdaq.site_data(nasdaq.update(DATA, now))),
                     ("revolutx", lambda: revolutx.site_data(revolutx.laes(DATA))), ("live", lambda: revolutx_live.site_data(*revolutx_live.laes(DATA))),
-                    ("vild", lambda: revolutx_live.site_data(*revolutx_live.laes(DATA, True), True))):                                                   # de tre regnes i deres egne kørsler
+                    ("vild", lambda: revolutx_live.site_data(*revolutx_live.laes(DATA, True), True)), ("dybe", lambda: revolutx_live.site_data(*revolutx_live.laes(DATA, 2), 2))):     # de fire regnes i deres egne kørsler
         try:
             extra[navn] = f()
         except Exception as e:                      # et forsøg må ikke stoppe resten
