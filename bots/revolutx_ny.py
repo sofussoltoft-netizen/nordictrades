@@ -2,7 +2,8 @@
 
 Faste bud: lægger købsbud lidt under markedet og sælger lidt over.
 Glemte salgsbud: når kursen stiger på Binance, og nogens salgsbud på Revolut X bliver liggende til den gamle pris, køber botten det og sætter mønten til salg med et fast bud.
-Den findes i tre udgaver: En sælger lidt over markedet. En køber kun de billigste bud og sælger hurtigt midt i markedet. Den sidste gør det samme, men må også købe mønter uden for de mest handlede, når de har svinget mindst 15 % på et døgn.
+Den findes i fire udgaver: En sælger lidt over markedet. En køber kun de billigste bud og sælger hurtigt midt i markedet. En gør det samme, men må også købe mønter uden for de mest handlede, når de har svinget mindst 15 % på et døgn.
+Den sidste køber de samme mønter, men sælger også til andres glemte købsbud, som er dem, der bliver liggende for højt, når kursen falder på Binance.
 
 Reglerne er låst 2026-12-22. De regnes én gang om dagen på alle rigtige handler på Revolut X dagen før.
 Et fast bud tæller kun som handlet, når nogen faktisk handlede til en dårligere kurs, og et glemt salgsbud kun, når nogen faktisk købte det.
@@ -38,8 +39,8 @@ FASTE = {"fastebud-1": (145., 0., 0), "fastebud-2": (145., .5, 0), "fastebud-3":
          "fastebud-4": (725., 0., 0), "fastebud-5": (725., .5, 0), "fastebud-6": (725., .5, 1)}       # andel af handlerne, andre tager, og om gamle bud altid udnyttes
 # andel af vores salg, andre tager; tiendedele sekund, botten er om at reagere, og salgsbuddet mindst skal have været glemt; gebyr på faste bud; så meget dyrere køber vi
 NORMAL, HAARDT = (0., 3, 10, 0., 0.), (.8, 20, 30, .0009, .0005)
-GLEMTE, HURTIGE, VILDE = ({f"{navn}-{i}": v for i, v in enumerate(((145., *NORMAL), (145., *HAARDT), (725., *NORMAL), (725., *HAARDT)), 1)} for navn in ("glemte", "hurtig", "vild"))
-SALDO = {k: v[0] for k, v in (FASTE | GLEMTE | HURTIGE | VILDE).items()}
+GLEMTE, HURTIGE, VILDE, BEGGE = ({f"{navn}-{i}": v for i, v in enumerate(((145., *NORMAL), (145., *HAARDT), (725., *NORMAL), (725., *HAARDT)), 1)} for navn in ("glemte", "hurtig", "vild", "begge"))
+SALDO = {k: v[0] for k, v in (FASTE | GLEMTE | HURTIGE | VILDE | BEGGE).items()}
 LODTRAEK = 5                                          # så mange lodtrækninger om, hvilke handler andre tager; resultatet er snittet
 ANTAL, HANDLET_I = 56, 30                             # de mest handlede par i de foregående 30 dage
 UDELADT = {"BTC", "ETH", "SOL", "XRP",                # for smalt spread, og derefter mønter med fast værdi
@@ -50,6 +51,7 @@ LEVETID, ANDEL = 14400, .25                           # sælges til midten efter
 GLEMT, OVER, GLEMT_LEVETID = .003, .8, 7200           # så langt under Binance skal salgsbuddet ligge; salg over midten som andel af det halve spread; midten efter 1 time, markedet efter 2
 UDSVING = .15                                         # de vilde mønter: højeste kurs mod laveste de seneste 24 timer på Binance
 HURTIG = (.004, 0.)                                   # det samme to tal i udgaven med hurtigt salg, valgt efter den hårde regning på januar-juni
+BEGGE_VEJE = (.004, .8, 14400, -.001)                 # udgaven, der også sælger til købsbud: under, over, levetid, og så langt over Binance skal købsbuddet mindst ligge. Valgt på samme måde
 FORSINKET, TOLERANCE = 3, .0003                       # tiendedele sekund; så meget må et bud ligge forkert, før det flyttes
 TAKER, MAKER, UDNYT = .0009, 0., .0011                # Revolut X' gebyrer, og hvor skævt et bud skal ligge, før andre kan tjene på det
 S, TRIN = 86400, 864000                               # sekunder og tiendedele sekund på et døgn
@@ -150,14 +152,18 @@ def faste(t, par, kurs, maengde, side, midte, bspread, spread, uro, kurstrin, K,
 
 
 @njit(cache=True)
-def glemte(kt, kpar, kkurs, kmaengde, t, par, kurs, maengde, side, midte, spread, kurstrin, K, forsinket, glemt, gebyr, dyrere, mindst=GLEMT, over=OVER, start=108000, slut=TRIN - 610):
-    """Én dag i trin på 0,1 sekund. kt, kpar, kkurs, kmaengde: andres køb, hvert prisniveau for sig, for det er de salgsbud, vi kunne have taget. t, par, kurs, maengde, side: alle handler, der kan ramme vores salg.
-    Vi køber kun, hvis salgsbuddet allerede var glemt, da ordren skulle sendes, og sælger kun, når nogen faktisk købte dyrere, eller til markedet efter to timer. Giver (saldo, handler, omsat, 0) ligesom faste()."""
+def glemte(kt, kpar, kkurs, kmaengde, bt, bpar, bkurs, bmaengde, t, par, kurs, maengde, side, midte, spread, kurstrin, K, forsinket, glemt, gebyr, dyrere, mindst=GLEMT, over=OVER, levetid=GLEMT_LEVETID, koebsbud=9., start=108000, slut=TRIN - 610):
+    """Én dag i trin på 0,1 sekund. kt, kpar, kkurs, kmaengde: andres køb, hvert prisniveau for sig, for det er de salgsbud, vi kunne have taget. bt, bpar, bkurs, bmaengde: andres salg på samme måde, altså købsbuddene.
+    t, par, kurs, maengde, side: alle handler, der kan ramme vores salg.
+    Vi køber kun, hvis salgsbuddet allerede var glemt, da ordren skulle sendes, og sælger kun, når nogen faktisk købte dyrere, eller til markedet efter levetiden.
+    koebsbud: sælg også til et købsbud, der ligger mindst så langt over Binance; 9 slår det fra. Giver (saldo, handler, omsat, 0) ligesom faste()."""
     P = midte.shape[0]
     ejer, siden, salg = np.zeros(P), np.zeros(P), np.zeros(P)
-    penge, n, omsat, i, k = K, 0, 0., 0, 0
+    penge, n, omsat, i, k, b = K, 0, 0., 0, 0, 0
     while i < len(kt) and kt[i] * 10 < start:
         i += 1
+    while b < len(bt) and bt[b] * 10 < start:
+        b += 1
     while k < len(t) and t[k] * 10 < start:
         k += 1
     for g in range(start, slut + 1):
@@ -165,11 +171,11 @@ def glemte(kt, kpar, kkurs, kmaengde, t, par, kurs, maengde, side, midte, spread
         for j in range(P):
             if ejer[j] <= 0:
                 continue
-            if g - siden[j] > GLEMT_LEVETID * 10 or g == slut:                                      # for gammel, eller dagen er slut: sælg til markedet
+            if g - siden[j] > levetid * 10 or g == slut:                                            # for gammel, eller dagen er slut: sælg til markedet
                 x = ejer[j] * midte[j, g] * (1 - max(spread[j, nu], .0005) - TAKER)
                 penge += x; omsat += x; ejer[j] = salg[j] = 0.; n += 1
                 continue
-            a = midte[j, g - forsinket] * (1 + (max(over * spread[j, sk], .0002) if g - siden[j] < GLEMT_LEVETID * 5 else 0.))
+            a = midte[j, g - forsinket] * (1 + (max(over * spread[j, sk], .0002) if g - siden[j] < levetid * 5 else 0.))
             if g - siden[j] >= forsinket and (salg[j] <= 0 or salg[j] < a * (1 - TOLERANCE) or salg[j] > a * (1 + 2 * TOLERANCE)):
                 salg[j] = np.ceil(a / kurstrin[j] - 1e-9) * kurstrin[j] if kurstrin[j] > 0 else a
         while i < len(kt) and kt[i] * 10 < g + 1:
@@ -189,6 +195,14 @@ def glemte(kt, kpar, kkurs, kmaengde, t, par, kurs, maengde, side, midte, spread
                 if ejer[j] * salg[j] < .05:                                                         # smuler
                     penge += ejer[j] * salg[j] * .99; ejer[j] = salg[j] = 0.
             k += 1
+        while b < len(bt) and bt[b] * 10 < g + 1:
+            j = bpar[b]
+            if koebsbud < 1 and ejer[j] > 0 and g - siden[j] >= forsinket and bkurs[b] > max(midte[j, g - forsinket - 1], midte[j, g - forsinket - glemt]) * (1 + koebsbud):
+                v = min(ejer[j], bmaengde[b])
+                ejer[j] -= v; penge += v * bkurs[b] * (1 - dyrere) * (1 - TAKER); omsat += v * bkurs[b]; n += 1
+                if ejer[j] * bkurs[b] < .05:
+                    penge += ejer[j] * bkurs[b] * .99; ejer[j] = salg[j] = 0.
+            b += 1
     return penge, n, omsat, 0
 
 
@@ -269,12 +283,12 @@ def regn(dag, H, B, kurstrin, saldi, vilde=({}, {}, {})):
     """Dagens rækker til regnskabet, en pr. konto. vilde: det, hent_vilde() giver."""
     H2, B2, V = vilde
     rows = []
-    for konti, h, b in ((FASTE | GLEMTE | HURTIGE, H, B), (VILDE, H2 | H, B2 | B)):
+    for konti, h, b in ((FASTE | GLEMTE | HURTIGE, H, B), (VILDE | BEGGE, H2 | H, B2 | B)):
         navne, X, M, bs, sp, ur = klargoer(h, b)
         trin = np.array([kurstrin.get(s, 0.) for s in navne])
-        koeb = np.concatenate([np.c_[h[s][h[s][:, 3] > 0, :3], np.full((h[s][:, 3] > 0).sum(), j)] for j, s in enumerate(navne)])
-        koeb = koeb[np.argsort(koeb[:, 0], kind="stable")]
-        if konti is VILDE:                            # de mest handlede par ligesom ellers, og resten kun, mens mønten svinger voldsomt
+        koeb, salg = (np.concatenate([np.c_[h[s][h[s][:, 3] == g, :3], np.full((h[s][:, 3] == g).sum(), j)] for j, s in enumerate(navne)]) for g in (1, -1))
+        koeb, salg = (x[np.argsort(x[:, 0], kind="stable")] for x in (koeb, salg))
+        if "vild-1" in konti:                         # de mest handlede par ligesom ellers, og resten kun, mens mønten svinger voldsomt
             j, minut = koeb[:, 3].astype(int), np.maximum(koeb[:, 0].astype(int) // 60 - 1, 0)
             vild = np.array([V.get(s.split("/")[0], np.zeros(1440)) for s in navne])[j, minut] >= UDSVING
             koeb = koeb[vild | np.array([s in H for s in navne])[j]]
@@ -282,11 +296,12 @@ def regn(dag, H, B, kurstrin, saldi, vilde=({}, {}, {})):
         for konto, v in konti.items():
             r, K = [], saldi[konto]
             for k in range(LODTRAEK if v[1] else 1):
-                Y = X[np.random.default_rng(int(dag.replace("-", "")) * 10 + k).random(len(X)) >= v[1]]
+                rng = np.random.default_rng(int(dag.replace("-", "")) * 10 + k)
+                Y, Z = X[rng.random(len(X)) >= v[1]], salg[rng.random(len(salg)) >= v[1]]
                 if konto in FASTE:
                     r.append(faste(*kolonner(Y), Y[:, 3].copy(), M, bs, sp, ur, trin, K, v[2]))
                 else:
-                    r.append(glemte(*kolonner(koeb), *kolonner(Y), Y[:, 3].copy(), M, sp, trin, K, *v[2:], *((GLEMT, OVER) if konto in GLEMTE else HURTIG)))
+                    r.append(glemte(*kolonner(koeb), *kolonner(Z), *kolonner(Y), Y[:, 3].copy(), M, sp, trin, K, *v[2:], *((GLEMT, OVER) if konto in GLEMTE else BEGGE_VEJE if konto in BEGGE else HURTIG)))
             saldo, n, omsat, udnyttet = np.array(r, float).mean(0).tolist()
             rows.append(dict(dag=dag, konto=konto, saldo=round(saldo, 4), afkast=round(saldo / K - 1, 6), handler=round(n, 1), omsat=round(omsat, 2), udnyttet=round(udnyttet, 1)))
     return rows
