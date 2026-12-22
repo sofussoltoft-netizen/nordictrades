@@ -72,4 +72,9 @@ jobs:
           path: revxdata
           key: revx3-${{ github.run_id }}
           restore-keys: revx3-
-      - run: python -W ignore -m bots.revx_loft
+      - run: python -W ignore -m bots.revx_fuld_hent
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: revxdata
+          key: revx7-${{ github.run_id }}
