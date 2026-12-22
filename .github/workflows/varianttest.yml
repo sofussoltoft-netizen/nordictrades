@@ -22,4 +22,4 @@ jobs:
           path: cfddata
           key: cfddata-${{ github.run_id }}
           restore-keys: cfddata-
-      - run: python -m bots.tid
+      - run: python -m bots.tid2
