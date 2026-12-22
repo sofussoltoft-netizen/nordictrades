@@ -27,4 +27,4 @@ jobs:
           path: revxdata
           key: revxJ-${{ github.run_id }}
           restore-keys: revxJ-
-      - run: TIL=2026-06-30 python -m bots.revx_snup
+      - run: FASE=valg TIL=2026-06-30 python -m bots.revx_snup2
