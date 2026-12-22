@@ -17,44 +17,9 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/restore@v4
+      - run: DEL=1/2 DAGE=2026-01-08,2026-01-24,2026-02-05,2026-02-17,2026-03-04,2026-03-22,2026-04-07,2026-04-24,2026-05-11,2026-05-28,2026-06-10,2026-06-27,2026-07-07,2026-07-14,2026-07-22,2026-07-30,2026-08-05,2026-08-12,2026-08-21,2026-08-30,2026-09-03,2026-09-10,2026-09-17,2026-09-25,2026-10-06,2026-10-14,2026-10-21,2026-10-29,2026-11-02,2026-11-09,2026-11-22,2026-11-27,2026-12-03,2026-12-07,2026-12-08,2026-12-09,2026-12-10,2026-12-11,2026-12-12,2026-12-13,2026-12-14,2026-12-15,2026-12-16,2026-12-17,2026-12-18,2026-12-19,2026-12-20,2026-12-21 python -W ignore -m bots.revx_usdc_hent
+      - uses: actions/cache/save@v4
+        if: always()
         with:
           path: revxdata
-          key: revxH-${{ github.run_id }}
-          restore-keys: revxH-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxI-${{ github.run_id }}
-          restore-keys: revxI-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxJ-${{ github.run_id }}
-          restore-keys: revxJ-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxK-${{ github.run_id }}
-          restore-keys: revxK-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxL-${{ github.run_id }}
-          restore-keys: revxL-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxN-${{ github.run_id }}
-          restore-keys: revxN-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxO-${{ github.run_id }}
-          restore-keys: revxO-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxS-${{ github.run_id }}
-          restore-keys: revxS-
-      - run: python -W ignore -m bots.revx_vild
+          key: revxV-${{ github.run_id }}
