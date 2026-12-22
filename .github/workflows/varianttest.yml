@@ -17,39 +17,9 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/restore@v4
+      - run: BOERS=kraken DAGE=2026-11-03,2026-11-07,2026-11-11,2026-11-15,2026-11-19,2026-11-23,2026-11-27,2026-12-01,2026-12-05,2026-12-09,2026-12-13,2026-12-17 python -W ignore -m bots.evig_hent
+      - uses: actions/cache/save@v4
+        if: always()
         with:
           path: revxdata
-          key: revxH-${{ github.run_id }}
-          restore-keys: revxH-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxI-${{ github.run_id }}
-          restore-keys: revxI-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxJ-${{ github.run_id }}
-          restore-keys: revxJ-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxK-${{ github.run_id }}
-          restore-keys: revxK-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxL-${{ github.run_id }}
-          restore-keys: revxL-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxN-${{ github.run_id }}
-          restore-keys: revxN-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxO-${{ github.run_id }}
-          restore-keys: revxO-
-      - run: python -W ignore -m bots.revx_uden
+          key: revxR-${{ github.run_id }}
