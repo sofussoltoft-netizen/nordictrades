@@ -34,10 +34,11 @@ def en(dag):
 
 
 def main():
-    dage = sorted(x[1:-4] for x in os.listdir(MAPPE) if x.startswith("v2") and os.path.exists(f"{MAPPE}/m{x[1:-4]}.pkl")); alle = sorted(x[1:-4] for x in os.listdir(MAPPE) if x.startswith("m2")); set_ = set(alle[::2]); t0 = time.time(); en(dage[0])
+    dage = sorted(x[1:-4] for x in os.listdir(MAPPE) if x.startswith("v2") and os.path.exists(f"{MAPPE}/m{x[1:-4]}.pkl")); alle = sorted(x[1:-4] for x in os.listdir(MAPPE) if x.startswith("m2")); set_ = set() if os.environ.get("SET") == "ingen" else set(alle[::2]); t0 = time.time(); en(dage[0])
     with ProcessPoolExecutor(4) as ex: R = dict(ex.map(en, dage))
     P = ("jan-jun", "jul-sep", "okt-dec", "8.-21. dec"); print("S15", len(dage), "dage, heraf låste", len([d for d in dage if d not in set_]), "| sek.", round(time.time() - t0), flush=True)
-    for del_, D in (("LÅST", [d for d in dage if d not in set_]), ("set", [d for d in dage if d in set_]), ("alle", dage)):
+    for del_, D in (("LÅST", [d for d in dage if d not in set_]), ("set", [d for d in dage if d in set_]), ("alle", dage if set_ else [])):
+        if not D: continue
         for navn in REGLER:
             for n in ("top 56 + vilde", "top 56"):
                 for sag in SAG:
