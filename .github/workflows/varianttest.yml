@@ -17,9 +17,14 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: DAGE=2026-10-14,2026-10-29,2026-11-09,2026-11-22,2026-12-07,2026-12-19 TIL=56 SIDER=15 python -m bots.revx_hent
-      - uses: actions/cache/save@v4
-        if: always()
+      - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxG-${{ github.run_id }}
+          key: revxA-${{ github.run_id }}
+          restore-keys: revxA-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxB-${{ github.run_id }}
+          restore-keys: revxB-
+      - run: FASE=valg python -m bots.revx9 | grep -E 'VALGT|KONTO valg'
