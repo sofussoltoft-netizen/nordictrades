@@ -22,4 +22,4 @@ jobs:
           path: smaadata
           key: smaadata-${{ github.run_id }}
           restore-keys: smaadata-
-      - run: python -m bots.billig5
+      - run: python -m bots.billig6
