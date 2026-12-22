@@ -4,6 +4,7 @@ Her er alle glemte salgsbud med, også dem ingen andre nåede at købe, og botte
 Når botten vil sælge, sætter den mønten til salg med et fast bud. Det tæller som solgt, når nogen byder så meget, eller når nogen faktisk køber dyrere.
 
 Den vilde udgave har sine egne konti. Den ser på alle par og må også købe mønter uden for de mest handlede, når de har svinget mindst 15 % på et døgn.
+Halvdelen af dens konti sælger også til andres glemte købsbud, altså dem, der bliver liggende for højt, når kursen falder på Binance.
 
     python -m bots.revolutx_live [minutter] [vild]
 
@@ -27,9 +28,9 @@ START, SLUT = "2026-12-23", "2027-01-06"
 GANGE, MELLEMRUM = 2, 6.5                             # højst så mange gange pr. døgn, og mindst så mange timer fra start til start
 # startkapital i USD; andel af vores salg, andre tager; gebyr på faste bud; så meget dyrere køber vi; et billede (ca. et sekund) langsommere
 VILKAAR = ((145., 0., 0., 0., False), (145., .8, .0009, .0005, True), (725., 0., 0., 0., False), (725., .8, .0009, .0005, True))
-# og så langt under Binance skal salgsbuddet ligge; salg over midten
+# og så langt under Binance skal salgsbuddet ligge; salg over midten; i de sidste også sekunder til salg til markedet, og så langt over Binance skal et købsbud ligge, før vi sælger til det
 KONTI = {f"live-{i}": v + regel for i, (regel, v) in enumerate(((regel, v) for regel in ((rx.GLEMT, rx.OVER), rx.HURTIG) for v in VILKAAR), 1)}
-VILDE = {f"vild-{i}": v + rx.HURTIG for i, v in enumerate(VILKAAR, 1)}
+VILDE = {f"{navn}-{i}": v + regel for navn, regel in (("vild", rx.HURTIG), ("begge", rx.BEGGE_VEJE)) for i, v in enumerate(VILKAAR, 1)}
 UDSVING, HANDLET = .15, 5                             # de vilde mønter: højeste kurs mod laveste det seneste døgn på Binance, og så mange køb og salg skal parret have haft på tre timer
 STORE = ("BTC", "ETH", "SOL", "XRP")                  # viser, hvad USDT er værd i dollar og euro
 VARM, STOP = 600, 1800                                # sekunder: først måles parrenes normale spread, og til sidst købes der ikke mere
@@ -50,9 +51,10 @@ def bud():
 
 
 def bog(par):
-    """De billigste salgsbud: [(kurs, mængde)]."""
-    r = rx.revolut(f"/order-book/{par.replace('/', '-')}", version="2.0", limit=10)
-    return sorted((float(x["price"]), float(x["quantity"])) for x in r["data"]["asks"])
+    """(salgsbud, købsbud), de bedste først: [(kurs, mængde)]."""
+    r = rx.revolut(f"/order-book/{par.replace('/', '-')}", version="2.0", limit=10)["data"]
+    salgsbud, koebsbud = (sorted((float(x["price"]), float(x["quantity"])) for x in r[side]) for side in ("asks", "bids"))
+    return salgsbud, koebsbud[::-1]
 
 
 def handler_siden(ms, sider=10):
@@ -163,10 +165,10 @@ class Vilde:
 
 
 class Konto:
-    def __init__(self, navn, saldo, andre=0., gebyr=0., dyrere=0., langsom=False, mindst=rx.GLEMT, over=rx.OVER, froe=0):
+    def __init__(self, navn, saldo, andre=0., gebyr=0., dyrere=0., langsom=False, mindst=rx.GLEMT, over=rx.OVER, levetid=rx.GLEMT_LEVETID, koebsbud=9., froe=0):
         self.navn, self.start, self.penge = navn, saldo, saldo
-        self.andre, self.gebyr, self.dyrere, self.langsom, self.mindst, self.over = andre, gebyr, dyrere, langsom, mindst, over
-        self.rng, self.ejer, self.handler, self.venter = np.random.default_rng(froe), {}, [], []
+        self.andre, self.gebyr, self.dyrere, self.langsom, self.mindst, self.over, self.levetid, self.koebsbud = andre, gebyr, dyrere, langsom, mindst, over, levetid, koebsbud
+        self.rng, self.ejer, self.handler, self.venter, self.saelger = np.random.default_rng(froe), {}, [], [], []
 
     def plads(self, j):
         return min(self.penge / (1 + rx.TAKER), rx.ANDEL * self.start - self.ejer.get(j, {}).get("brugt", 0.))
@@ -184,6 +186,12 @@ class Konto:
             e["antal"] += antal; e["koebt"] += antal; e["brugt"] += brugt
             self.penge -= brugt * (1 + rx.TAKER)
 
+    def saelg(self, j, t, koebsbud):
+        """Sælger til de købsbud, der er plads i."""
+        for kurs, maengde in koebsbud:
+            if j in self.ejer:
+                self._solgt(j, t, min(self.ejer[j]["antal"], maengde), kurs * (1 - self.dyrere), rx.TAKER, "koebsbud")
+
     def _solgt(self, j, t, antal, kurs, gebyr, maade):
         e = self.ejer[j]
         rest = (e["antal"] - antal) * kurs
@@ -197,12 +205,12 @@ class Konto:
     def flyt(self, t, M, h, bid, trin, luk=False):
         """Sælger det, nogen nu byder nok for, eller som er blevet for gammelt, og flytter de andre salgsbud efter kursen. bid: det senest kendte bedste bud."""
         for j, e in [*self.ejer.items()]:
-            if luk or t - e["siden"] > rx.GLEMT_LEVETID:
+            if luk or t - e["siden"] > self.levetid:
                 self._solgt(j, t, e["antal"], bid[j], rx.TAKER, "tid")
             elif e["bud"] and bid[j] >= e["bud"][-1][1]:
                 self._solgt(j, t, e["antal"], e["bud"][-1][1], self.gebyr, "bud")
             elif np.isfinite(M[j]):
-                a = M[j] * (1 + (max(self.over * h[j], .0002) if t - e["siden"] < rx.GLEMT_LEVETID / 2 else 0.))
+                a = M[j] * (1 + (max(self.over * h[j], .0002) if t - e["siden"] < self.levetid / 2 else 0.))
                 e["bud"].append((t, np.ceil(a / trin[j] - 1e-9) * trin[j]))
 
     def handel(self, j, t, kurs, maengde):
@@ -219,14 +227,15 @@ def koer(par, trin, konti, minutter, kurser, vilde=None):
     if vilde:
         for u, p, _, maengde in handler_siden(int((start - HUSK) * 1000), sider=250):
             vilde.handel(u, p, maengde)
-    slut, foer, vent, hentet, n = start + 60 * minutter, np.zeros(len(par), bool), {}, start, 0
+    slut, foer, foer_hoejt, vent, hentet, n = start + 60 * minutter, np.zeros(len(par), bool), np.zeros(len(par), bool), {}, start, 0
+    graense = min(k.koebsbud for k in konti)
     M = h = kendt = np.full(len(par), np.nan)
     nr = {p: j for j, p in enumerate(par)}
     while time.time() < slut:
         try:
             t, B = bud()
             if not all(np.isfinite(B.get(f"{c}/{v}", (np.nan,))).all() for c in STORE for v in ("USD", "EUR")) or t - kurser.seneste[0] > 3:
-                foer[:] = False
+                foer[:] = foer_hoejt[:] = False
                 continue                                                                            # uden friske kurser gør botten ingenting
             M, h, glemt, bid, ask = m.nyt(B, kurser.seneste[1])
             if vilde:
@@ -239,13 +248,27 @@ def koer(par, trin, konti, minutter, kurser, vilde=None):
                     if ask[j] <= kurs * (1 + 1e-6):
                         k.koeb(j, t, salgsbud)
                 k.venter = []
+                for j, kurs, koebsbud in k.saelger:
+                    if bid[j] >= kurs * (1 - 1e-6):
+                        k.saelg(j, t, koebsbud)
+                k.saelger = []
+            hoejt = bid > M * (1 + graense)
+            for j in sorted({j for k in konti if k.koebsbud < 1 for j in k.ejer if hoejt[j] and foer_hoejt[j] and vent.get(-1 - j, 0) <= t})[:2]:
+                vent[-1 - j] = t + 5
+                koebsbud = [x for x in bog(par[j])[1] if x[0] >= bid[j] * (1 - 1e-6)]
+                for k in konti:
+                    if k.koebsbud < 1 and k.langsom:
+                        k.saelger.append((j, bid[j], koebsbud))
+                    elif k.koebsbud < 1:
+                        k.saelg(j, time.time(), koebsbud)
+            foer_hoejt = hoejt
             if start + VARM < t < slut - STOP:
                 for j in sorted(np.flatnonzero(glemt & foer), key=lambda j: ask[j] / M[j])[:4]:
                     if vent.get(j, 0) > t or max(k.plads(j) for k in konti) < 1:
                         continue
                     set_ += 1
                     vent[j] = t + 5
-                    salgsbud = [x for x in bog(par[j]) if x[0] <= ask[j] * (1 + 1e-6)]
+                    salgsbud = [x for x in bog(par[j])[0] if x[0] <= ask[j] * (1 + 1e-6)]
                     naaet += bool(salgsbud)
                     for k in konti:
                         if ask[j] * (1 + k.mindst) >= M[j]:
@@ -267,7 +290,7 @@ def koer(par, trin, konti, minutter, kurser, vilde=None):
                 hentet = til
         except (RuntimeError, OSError, KeyError, ValueError) as e:
             print("revolutx_live:", repr(e)[:200], flush=True)
-            foer[:] = False
+            foer[:] = foer_hoejt[:] = False
     for k in konti:
         k.flyt(time.time(), M, h, kendt, trin, luk=True)
     return time.time() - start, set_, naaet
