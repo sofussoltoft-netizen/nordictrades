@@ -12,6 +12,11 @@ from . import revolutx as rx
 MAPPE = "revxdata"
 
 
+def kurs(m, dag):
+    try: return rx.binance(m, dag)
+    except Exception as e: print("UH uden kurs", m, dag, str(e)[:60], flush=True)
+
+
 def main():
     t0 = time.time(); k, n = map(int, os.environ.get("DEL", "0/1").split("/")); dage = os.environ["DAGE"].split(",")[k::n]; os.makedirs(MAPPE, exist_ok=True)
     P = rx.revolut("/configuration/pairs"); P = P.get("data", P); q = {}
@@ -19,9 +24,10 @@ def main():
     par = {p: float(v["quote_step"]) for p, v in P.items() if p.endswith("/USDC") or p in ("USDC/USD", "USDC/EUR", "USDT/USD", "USDT/EUR", "BTC/USD", "ETH/USD", "SOL/USD")}
     print("UH par pr. valuta", q, "| hentes", len(par), par, flush=True)
     for dag in dage:
+        if os.path.exists(f"{MAPPE}/u{dag}.pkl"): continue
         H = {p: rx.handler(p, dag, 30) for p in par}; M = sorted({p.split("/")[0] for p in H if len(H[p]) >= 20 and p.endswith("/USDC")})
         with ThreadPoolExecutor(3) as ex:
-            B = {m: b for m, b in zip([*M, "EUR", "USDC"], ex.map(lambda m: rx.binance(m, dag), [*M, "EUR", "USDC"])) if b is not None}
+            B = {m: b for m, b in zip([*M, "EUR", "USDC"], ex.map(lambda m: kurs(m, dag), [*M, "EUR", "USDC"])) if b is not None}
         pickle.dump((H, B, par), open(f"{MAPPE}/u{dag}.pkl", "wb"))
         print("UH", dag, " ".join("%s %d (%.0f)" % (p, len(x), (x[:, 1] * x[:, 2]).sum()) for p, x in H.items() if len(x) >= 20), "| kurser", len(B), "| sek.", round(time.time() - t0), flush=True)
 
