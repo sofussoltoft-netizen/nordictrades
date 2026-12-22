@@ -22,4 +22,4 @@ jobs:
           path: revxdata
           key: revxdata-${{ github.run_id }}
           restore-keys: revxdata-
-      - run: python -m bots.revx5
+      - run: python -m bots.revx4 | head -3 && python -m bots.revx5
