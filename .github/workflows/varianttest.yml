@@ -22,9 +22,4 @@ jobs:
           path: revxdata
           key: revxM-${{ github.run_id }}
           restore-keys: revxM-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxO-${{ github.run_id }}
-          restore-keys: revxO-
-      - run: python -W ignore -m bots.revx_dybe_bbo
+      - run: python -W ignore -m bots.revx_dybe_bog
