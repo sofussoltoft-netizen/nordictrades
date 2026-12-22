@@ -486,10 +486,11 @@ def test_revolutx_accounts(tmp_path, monkeypatch):
 
 
 class Boers:
-    """Et opdigtet marked med eget ur. AAA stiger 1 % på Binance efter 200 sekunder, men salgsbuddet på Revolut X bliver liggende i `glemt` sekunder. Efter `fald` sekunder falder den igen på Binance, men ikke på Revolut X."""
+    """Et opdigtet marked med eget ur. AAA stiger 1 % på Binance efter 200 sekunder, men salgsbuddet på Revolut X bliver liggende i `glemt` sekunder. Efter `fald` sekunder falder den igen på Binance, men ikke på Revolut X.
+    `markedsordre`: (fra, til, bud, udbud) mens en stor markedsordre bliver handlet, og buddene ligger omvendt."""
 
-    def __init__(self, monkeypatch, glemt=8, koeb=(), fald=9e9):
-        self.nu, self.glemt, self.koeb, self.fald = 1.8e9, glemt, koeb, fald
+    def __init__(self, monkeypatch, glemt=8, koeb=(), fald=9e9, markedsordre=(0, 0, 0, 0)):
+        self.nu, self.glemt, self.koeb, self.fald, self.markedsordre = 1.8e9, glemt, koeb, fald, markedsordre
         self.start = self.nu
         for navn in ("bud", "bog", "handler_siden"):
             monkeypatch.setattr(revolutx_live, navn, getattr(self, navn))
@@ -505,6 +506,9 @@ class Boers:
         return self.nu, dict.fromkeys(revolutx_live.STORE, 100.) | {"AAA": 100.8 if self.nu > self.start + self.fald else 101. if self.nu > self.start + 200 else 100.}
 
     def aaa(self):
+        fra, til, *omvendt = self.markedsordre
+        if fra < self.nu - self.start <= til:
+            return tuple(omvendt)
         return (100.8, 101.2) if self.nu > self.start + 200 + self.glemt else (99.8, 100.2)
 
     def bud(self):
@@ -561,6 +565,25 @@ def test_live_sells_to_a_forgotten_bid(monkeypatch):
     c = revolutx_live.Konto("c", 145., 0., 0., 0., True, *revolutx.BEGGE_VEJE)
     Boers(monkeypatch, fald=230).koer(c)
     assert [h["maade"] for h in c.handler] == ["koebsbud"] and c.penge == pytest.approx(b.penge)
+
+
+def test_live_ignores_big_market_orders(monkeypatch):
+    # Et salg til markedspris vises som et salgsbud på 95, men botten kan ikke købe til 95. Den venter og køber det glemte bud på 100,2 bagefter.
+    k = revolutx_live.Konto("a", 145.)
+    Boers(monkeypatch, glemt=12, markedsordre=(201, 206, 99.8, 95.)).koer(k)
+    assert [h["koebskurs"] for h in k.handler] == [pytest.approx(100.2)]
+    k = revolutx_live.Konto("a", 145., langsom=True)
+    Boers(monkeypatch, glemt=3, markedsordre=(203, 300, 99.8, 95.)).koer(k)
+    assert not k.handler and k.penge == 145
+    # Et køb til markedspris vises som et købsbud på 106. Det sælger botten ikke til 106.
+    k = revolutx_live.Konto("b", 145., 0., 0., 0., False, *revolutx.BEGGE_VEJE)
+    Boers(monkeypatch, markedsordre=(230, 240, 106., 101.2)).koer(k)
+    assert [h["maade"] for h in k.handler] == ["tid"] and k.handler[0]["salgskurs"] == pytest.approx(100.8 * (1 - revolutx.TAKER))
+    monkeypatch.undo()
+    monkeypatch.setattr(revolutx, "revolut", lambda *a, **k: {"data": dict(asks=[dict(price="95", quantity="1"), dict(price="101", quantity="2")], bids=[dict(price="99", quantity="3")])})
+    assert revolutx_live.bog("AAA/USD") == ([], [])
+    monkeypatch.setattr(revolutx, "revolut", lambda *a, **k: {"data": dict(asks=[dict(price="101", quantity="2")], bids=[dict(price="98", quantity="1"), dict(price="99", quantity="3")])})
+    assert revolutx_live.bog("AAA/USD") == ([(101., 2.)], [(99., 3.), (98., 1.)])
 
 
 def test_live_sells_everything_at_the_end(monkeypatch):

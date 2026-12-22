@@ -51,9 +51,11 @@ def bud():
 
 
 def bog(par):
-    """(salgsbud, købsbud), de bedste først: [(kurs, mængde)]."""
+    """(salgsbud, købsbud), de bedste først: [(kurs, mængde)]. Intet, mens en stor markedsordre bliver handlet: den vises som et bud op til 5 % på den forkerte side, men ingen andre kan handle til den kurs."""
     r = rx.revolut(f"/order-book/{par.replace('/', '-')}", version="2.0", limit=10)["data"]
     salgsbud, koebsbud = (sorted((float(x["price"]), float(x["quantity"])) for x in r[side]) for side in ("asks", "bids"))
+    if salgsbud and koebsbud and salgsbud[0][0] <= koebsbud[-1][0]:
+        return [], []
     return salgsbud, koebsbud[::-1]
 
 
@@ -249,6 +251,7 @@ def koer(par, trin, konti, minutter, kurser, vilde=None):
                 foer, foer_hoejt = {v: np.zeros(len(par), bool) for v in mindst}, np.zeros(len(par), bool)
                 continue                                                                            # uden friske kurser gør botten ingenting
             M, h, glemt, bid, ask = m.nyt(B, kurser.seneste[1])
+            bid, ask = np.where(ask > bid, (bid, ask), np.nan)                                      # samme markedsordrer som i bog()
             maa = {False: top & (h < BREDEST[False]), True: vilde.maa(t) if vilde else top}
             glemt = {v: glemt & maa[v] & (ask * (1 + x) < M) for v, x in mindst.items()}
             kendt = np.where(np.isfinite(bid), bid, kendt)
