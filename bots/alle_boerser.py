@@ -41,10 +41,10 @@ def par(s, tegn="-"):
 KT = {}
 
 
-def okx_x():
+def okx_x(grupper=("1", None, "")):
     if not KT:
         for i in hent("https://www.okx.com/api/v5/public/instruments?instType=FUTURES")["data"]:
-            if "XPERP" in i["instId"] and i.get("instCategory") in ("1", None, ""): KT[i["instId"]] = f(i["ctVal"]) * (f(i.get("ctMult")) or 1)
+            if "XPERP" in i["instId"] and i.get("instCategory") in grupper: KT[i["instId"]] = f(i["ctVal"]) * (f(i.get("ctMult")) or 1)
     return {(x["instId"].split("-")[0], "USD"): (f(x["bidPx"]), f(x["bidSz"]) * KT[x["instId"]], f(x["askPx"]), f(x["askSz"]) * KT[x["instId"]]) for x in hent("https://www.okx.com/api/v5/market/tickers?instType=FUTURES")["data"] if x["instId"] in KT}
 
 
@@ -61,6 +61,9 @@ BOERSER = {                                                                     
     "Coinmetro": (lambda: {del_(x["pair"]): (f(x.get("bid")), 0., f(x.get("ask")), 0.) for x in hent("https://api.coinmetro.com/exchange/prices")["latestPrices"]}, .001, 0., False),
     "Bitstamp futures": (lambda: {par(x["pair"].replace("-PERP", ""), "/"): (f(x["bid"]), 0., f(x["ask"]), 0.) for x in hent("https://www.bitstamp.net/api/v2/ticker/") if "PERP" in x["pair"]}, .0004, .0002, True),
     "WhiteBIT": (lambda: {par(k, "_"): (f(x["ticker"]["bid"]), 0., f(x["ticker"]["ask"]), 0.) for k, x in hent("https://whitebit.com/api/v1/public/tickers")["result"].items()}, .001, .001, False)}
+if os.environ.get("AKTIER"):                                                            # OKX' europæiske futures på aktier, råvarer og krypto mod samme futures på OKX' verdensbørs
+    BOERSER = {"OKX X-Perps": (lambda: okx_x(("1", "2", "3", "4", "5", None, "")), .0005, .0002, True)}
+okx_swap = lambda: {(x["instId"].split("-")[0], "USDT"): (f(x["bidPx"]), f(x["bidSz"]), f(x["askPx"]), f(x["askSz"])) for x in hent("https://www.okx.com/api/v5/market/tickers?instType=SWAP")["data"] if x["instId"].endswith("-USDT-SWAP")}
 binance = lambda: {(x["symbol"][:-4], "USDT"): (f(x["bidPrice"]), f(x["bidQty"]), f(x["askPrice"]), f(x["askQty"])) for x in hent("https://data-api.binance.vision/api/v3/ticker/bookTicker") if x["symbol"].endswith("USDT")}
 
 
@@ -92,7 +95,7 @@ def loebende(v, n, mindst):
 
 
 def main():
-    t0 = time.time(); slut = t0 + 60 * MIN; bi = Boers("Binance", binance, slut); T = [Boers(n, v[0], slut) for n, v in BOERSER.items()]
+    t0 = time.time(); slut = t0 + 60 * MIN; bi = Boers("Binance", okx_swap if os.environ.get("AKTIER") else binance, slut); T = [Boers(n, v[0], slut) for n, v in BOERSER.items()]
     for t in (bi, *T): t.start()
     for t in (bi, *T): t.join()
     analyse(bi, T)
@@ -138,6 +141,8 @@ def analyse(bi, T):
                     print("AB   %s %s over %.1f%% netto: %.1f i timen, ligger median %.0f s, median %.0f USD | netto nu %+.2f%%, midten efter 1/5/15 min %+.2f/%+.2f/%+.2f%% (median %+.2f, plus %.0f%%) | gevinst i timen ved salg til midten efter 5 min: %.2f USD (1.000 kr.), %.2f USD (5.000 kr.) | mest: %s" % (
                         b.navn, side, 100 * g, len(e) / timer, np.median(e[:, 1]), np.nanmedian(st_) if np.isfinite(st_).any() else 0, 100 * e[:, 0].mean(), *(100 * np.nanmean(e[:, i]) for i in (3, 4, 5)), 100 * np.nanmedian(e[:, 4]), 100 * np.nanmean(e[:, 4] > 0), *tj,
                         " ".join("%s %.2f" % x for x in sorted(hvem.items(), key=lambda x: -x[1])[:4])), flush=True)
+                if os.environ.get("AKTIER"):
+                    print("AB      pr. mønt eller aktie:", " ".join("%s %+.2f" % x for x in sorted(hvem.items(), key=lambda x: -abs(x[1]))[:40]), flush=True)
 
 
 if __name__ == "__main__":

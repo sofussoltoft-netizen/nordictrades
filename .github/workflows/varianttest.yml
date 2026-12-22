@@ -17,4 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: MIN=70 python -W ignore -m bots.alle_boerser
+      - run: AKTIER=1 MIN=70 python -W ignore -m bots.alle_boerser
