@@ -1,64 +1,66 @@
-"""Runde 16, del 2: samme mønt i dollar og euro som en rigtig konto. Halvdelen af pengene i hver valuta. Er mønten billigere i den ene valuta end i den anden efter begge gebyrer, i to billeder i træk, købes og sælges den med det samme.
-Ordrerne når frem `slip` billeder senere (ca. et sekund hver): købet sker kun, hvis salgsbuddet stadig ligger der, og salget sker til det bud, der så er. Beløbene i ordrebogen kendes ikke, så hvert køb er loftet."""
+"""Runde 35: samme mønt i dollar og euro på Revolut X, regnet som en konto på de optagne bud.
+Køb i den valuta, hvor salgsbuddet er billigst, og sælg straks i den anden, når forskellen er større end gebyrerne (0,09 % hver vej). Ingen kursrisiko, men pengene flytter sig mellem dollar og euro, så begge skal holdes ved lige.
+Købet sker først i næste billede (ca. 1 sekund), og kun hvis buddet stadig er der; salget i billedet efter til den pris, der så er. Størrelsen på buddene kendes ikke, så den afprøves med flere lofter. Kun samlede tal."""
 import glob
-import itertools
 import os
 
-import numba as nb
 import numpy as np
 
-MAPPE = "revxdata"
-UDELADT = {"USDC", "USDT", "EURC", "PAXG", "XAUT", "DAI", "USDS", "PYUSD", "RLUSD", "USDG"}
+MAPPE, GEB = "revxdata", .0009
+STABIL = {"USDC", "USDT", "EURC", "PAXG", "XAUT", "DAI", "USDS", "PYUSD", "RLUSD", "USDG"}
 
 
-def laes(fil):
-    z = np.load(fil, allow_pickle=False); par, rv, tid = list(z["par"]), z["rv"], z["rt"][:, 1]; rm = rv.mean(2)
+def konto(E, K, graense, loft, salg_om=1, andel=1.):
+    """E: hændelser i tidsorden (k, mønt, retning, g). ask, bid i dollar pr. mønt og valuta: [2][mønt, k]; 0 = dollar, 1 = euro."""
+    pung = np.array([K / 2, K / 2]); n = 0; tabt = 0; gev = []
+    for k, c, v, g in E:                                                             # v: valutaen, der købes i
+        if g < graense or k + 1 + salg_om >= T: continue
+        if not (ASK[v][c, k + 1] <= ASK[v][c, k] * (1 + 1e-6)): tabt += 1; continue   # buddet er væk
+        x = min(pung[v] / (1 + GEB), loft, andel * K)
+        if x < 1: continue
+        b = BID[1 - v][c, k + 1 + salg_om]
+        if not b > 0: continue
+        m = x / ASK[v][c, k + 1]; pung[v] -= x * (1 + GEB); f = m * b * (1 - GEB); pung[1 - v] += f; n += 1; gev.append(f / (x * (1 + GEB)) - 1)
+    skaev = abs(pung[0] - pung[1]) / 2
+    return pung.sum() - skaev * (2 * GEB) - K, n, tabt, skaev, np.array(gev)
+
+
+for fil in sorted(glob.glob(f"{MAPPE}/bbo*.npz")):
+    z = np.load(fil, allow_pickle=False); par, rv, tid = list(z["par"]), z["rv"], z["rt"][:, 1]
+    if len(tid) < 1500: continue
+    T = len(tid); rm = rv.mean(2); timer = (tid[-1] - tid[0]) / 3600
     fx = np.nanmedian([rm[:, par.index(f"{c}/USD")] / rm[:, par.index(f"{c}/EUR")] for c in ("BTC", "ETH", "SOL", "XRP")], 0)
-    S = sorted({p.split("/")[0] for p in par if p.endswith("/USD") and p.split("/")[0] + "/EUR" in par} - UDELADT)
-    u, e = [par.index(c + "/USD") for c in S], [par.index(c + "/EUR") for c in S]
-    return tid, S, rv[:, u, 0], rv[:, u, 1], rv[:, e, 0] * fx[:, None], rv[:, e, 1] * fx[:, None], z
-
-
-@nb.njit(cache=True)
-def konto(tid, bu, au, be, ae, K, lim, slip, loft, geb_k=.0009, geb_s=.0009, veksel=.0005):
-    n, P = bu.shape; pu = pe = K / 2; ud = []; vent = np.zeros((P, 2)); vekslet = 0.
-    for k in range(1, n - slip):
-        for j in range(P):
-            for r in range(2):
-                kk, ss = (ae, bu) if r == 0 else (au, be)                                      # r = 0: køb i euro, sælg i dollar
-                if vent[j, r] > k or not (kk[k, j] > 0 and ss[k, j] > 0): continue
-                f = (1 - geb_s) / (1 + geb_k) - lim
-                if not (ss[k, j] / kk[k, j] * f > 1 and ss[k - 1, j] / kk[k - 1, j] * f > 1): continue
-                q = k + slip; vent[j, r] = q + 1
-                if not kk[q, j] <= kk[k, j] * (1 + 1e-6) or not ss[q, j] > 0:
-                    ud.append((float(j), float(r), float(k), 0., 0.)); continue
-                v = min(loft * K, (pe if r == 0 else pu) / (1 + geb_k))
-                if v < loft * K * .2: continue
-                y = v / kk[q, j] * ss[q, j] * (1 - geb_s)
-                if r == 0: pe -= v * (1 + geb_k); pu += y
-                else: pu -= v * (1 + geb_k); pe += y
-                ud.append((float(j), float(r), float(k), v, y - v * (1 + geb_k)))
-        if min(pu, pe) < .15 * (pu + pe):                                                      # veksl tilbage til halvt af hver
-            m = abs(pu - pe) / 2; vekslet += m; s = pu + pe - m * veksel; pu = pe = s / 2
-    return (pu + pe) / K - 1, vekslet / K, ud
-
-
-def main():
-    for fil in sorted(glob.glob(f"{MAPPE}/bbo*.npz")):
-        tid, S, bu, au, be, ae, z = laes(fil)
-        if len(tid) < 1500: continue
-        timer = (tid[-1] - tid[0]) / 3600
-        print("T2", os.path.basename(fil), len(tid), "billeder, %.1f timer, %d mønter" % (timer, len(S)), flush=True)
-        for (lim, slip), (navn, loft, gk, veksel) in itertools.product(itertools.product((0., .0002, .0005, .001, .002), (1, 2, 4)), (("25% pr. køb", .25, .0009, .0005), ("50% pr. køb", .5, .0009, .0005), ("25%, dyrere", .25, .0014, .002))):
-            r, w, L = konto(tid, bu, au, be, ae, 145., lim, slip, loft, gk, .0009, veksel); L = np.array(L).reshape(-1, 5); h = L[L[:, 3] > 0]; g = h[:, 4] / h[:, 3] if len(h) else np.zeros(1)
-            uden = np.sort(h[:, 4])[:-3].sum() / 145 if len(h) > 3 else 0
-            print("T2 grænse %.2f%%, %d billeder frem, %-12s: %+.2f%% i alt (%+.3f%% i timen, uden de tre bedste handler %+.2f%%) | %d signaler, %d handlet, netto pr. handel %+.3f%% (median %+.3f, plus %.0f%%, værst %+.2f%%), køb i euro %.0f%%, vekslet %.1fx" % (
-                100 * lim, slip, navn, 100 * r, 100 * r / timer, 100 * uden, len(L), len(h), 100 * g.mean(), 100 * np.median(g), 100 * (g > 0).mean(), 100 * g.min(), 100 * (h[:, 1] == 0).mean() if len(h) else 0, w), flush=True)
-        r, w, L = konto(tid, bu, au, be, ae, 145., .0002, 1, .25); s = {}
-        for j, d, k, v, y in L:
-            if v: s.setdefault(S[int(j)] + (" euro" if d == 0 else " dollar"), []).append(100 * y / 145)
-        print("T2 bidrag:", ", ".join("%s %dx %+.3f" % (c, len(v), sum(v)) for c, v in sorted(s.items(), key=lambda x: -abs(sum(x[1])))[:25]), flush=True)
-
-
-if __name__ == "__main__":
-    main()
+    # kursen mellem dollar og euro skal selv kunne handles: afstanden mellem de fire store mønters skøn viser, hvor sikker den er
+    sp = np.nanstd([rm[:, par.index(f"{c}/USD")] / rm[:, par.index(f"{c}/EUR")] / fx for c in ("BTC", "ETH", "SOL", "XRP")], 0)
+    H = {p: z[f"h{i}"] for i, p in enumerate(z["hp"])}
+    S = sorted({p.split("/")[0] for p in par if p.endswith("/USD") and p.split("/")[0] + "/EUR" in par} - STABIL)
+    BID = [np.array([rv[:, par.index(f"{c}/USD"), 0] for c in S]), np.array([rv[:, par.index(f"{c}/EUR"), 0] * fx for c in S])]
+    ASK = [np.array([rv[:, par.index(f"{c}/USD"), 1] for c in S]), np.array([rv[:, par.index(f"{c}/EUR"), 1] * fx for c in S])]
+    print("T2", os.path.basename(fil), "%.1f timer, %d billeder, %d mønter | eurokursens usikkerhed %.4f%%" % (timer, T, len(S), 100 * np.nanmedian(sp)), flush=True)
+    oms = {p: (h[:, 1] * h[:, 2]).sum() / timer * 24 for p, h in H.items()}
+    E, vis = [], []
+    for c, navn in enumerate(S):
+        for v in (0, 1):
+            with np.errstate(all="ignore"): g = np.nan_to_num(BID[1 - v][c] * (1 - GEB) / (ASK[v][c] * (1 + GEB)) - 1, nan=-1.)
+            pos = g > 0; k = 0
+            while k < T - 3:
+                if pos[k]:
+                    n = k
+                    while n < T - 1 and pos[n]: n += 1
+                    E.append((k, c, v, g[k])); mm = g[k:n].max()
+                    kp = navn + ("/USD" if v == 0 else "/EUR"); t = H.get(kp, np.zeros((0, 4))); q = t[(t[:, 0] > tid[k] - 1) & (t[:, 0] < tid[n] + 1) & (t[:, 3] > 0)]
+                    if mm > .001: vis.append((navn, "dollar" if v == 0 else "euro", 100 * g[k], 100 * mm, tid[n] - tid[k], (q[:, 1] * q[:, 2]).sum(), oms.get(navn + "/USD", 0), oms.get(navn + "/EUR", 0)))
+                    # samme bud tælles igen hvert 10. sekund, hvis det bliver liggende (vi kan købe mere, hvis der er mere)
+                    k = n
+                k += 1
+    E.sort()
+    print("T2 hændelser over 0 netto: %d | over 0,05%%: %d | 0,1%%: %d | 0,2%%: %d | mønter med mindst én over 0,1%%: %d" % (len(E), sum(e[3] > .0005 for e in E), sum(e[3] > .001 for e in E), sum(e[3] > .002 for e in E), len({e[1] for e in E if e[3] > .001})))
+    for r in sorted(vis, key=lambda r: -r[3])[:45]: print("T2 over 0,1%%: %-7s køb i %-6s først %+.2f%% højst %+.2f%% i %.0f s | andre købte for %.0f USD | omsætning pr. dag %.0f/%.0f USD" % r)
+    for K in (145., 725.):
+        for graense in (0., .0002, .0005, .001):
+            ud = []
+            for loft in (10., 25., 75., 200.):
+                a, n, tabt, skaev, gg = konto(E, K, graense, loft); a2 = konto(E, K, graense, loft, 0)[0]
+                uden = konto([e for e in E if e[3] < .01], K, graense, loft)[0]
+                ud.append("loft %3.0f: %+.2f%% (%d køb, %d væk, snit %+.3f%%, plus %.0f%%, skæv %.0f; straks %+.2f%%; uden de vildeste %+.2f%%)" % (loft, 100 * a / K, n, tabt, 100 * gg.mean() if n else 0, 100 * (gg > 0).mean() if n else 0, skaev, 100 * a2 / K, 100 * uden / K))
+            print("T2 konto %3.0f USD, grænse %.2f%% | " % (K, 100 * graense) + " | ".join(ud), flush=True)
