@@ -17,17 +17,9 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/restore@v4
-        with:
-          path: smaadata
-          key: smaadata-${{ github.run_id }}
-          restore-keys: smaadata-
-      - run: python -m bots.tynd_hent
-        env:
-          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+      - run: MIN=1 python -m bots.revx_bbo
       - uses: actions/cache/save@v4
         if: always()
         with:
-          path: tynddata
-          key: tynddata-${{ github.run_id }}
+          path: revxdata
+          key: revxD-${{ github.run_id }}
