@@ -22,9 +22,4 @@ jobs:
           path: smaadata
           key: smaadata-${{ github.run_id }}
           restore-keys: smaadata-
-      - uses: actions/cache/restore@v4
-        with:
-          path: urodata
-          key: urodata-${{ github.run_id }}
-          restore-keys: urodata-
-      - run: python -m bots.letf
+      - run: pip install -q scikit-learn && python -m bots.ml && python -m bots.ml store
