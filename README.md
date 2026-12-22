@@ -8,10 +8,11 @@ Ca. 90 daytrading-bots (godt 30 strategier × 3 varianter) handler på papir med
 - `analyser/ÅÅÅÅ-MM-DD.md`: ugentlige analyser, vises på siden.
 - `site/`: hjemmesiden.
 
-To særskilte forsøg tæller ikke med i ranglisten. Begge regler blev låst 22. december 2026, og søgekoden ligger på grenen `spor3-test`.
+Tre særskilte forsøg tæller ikke med i ranglisten. Reglerne blev låst 22. december 2026, og søgekoden ligger på grenen `spor3-test`.
 
 - `bots/nasdaq.py`: følger store bevægelser i Nasdaq-100 samme dag, med tre grader af gearing.
 - `bots/short.py`: spiller på fald i aktier, som åbner mindst 50 % oppe.
+- `bots/revolutx.py`: to strategier på Revolut X, faste bud lidt under og over markedet og køb af andres glemte salgsbud. Kører for sig selv én gang om dagen (`revolutx.yml`), fordi den henter alle handler fra dagen før. Kræver `numba` og `pandas`.
 
 GitHub Actions kører `python -m bots.run` op til hvert 15. minut, men GitHub springer ofte kørsler over. Aktiedata kræver secrets `ALPACA_KEY_ID` og `ALPACA_SECRET_KEY`.
 En dag regnes altid forfra ud fra de samme kurser, så en forsinket kørsel ændrer ikke resultatet.

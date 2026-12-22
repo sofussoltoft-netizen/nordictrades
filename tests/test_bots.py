@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import pytest
 
-from bots import config as C, data, nasdaq, report, run, short
+from bots import config as C, data, nasdaq, report, revolutx, run, short
 from bots.engine import run_day
 from bots.strategies import ALL
 
@@ -296,3 +296,137 @@ def test_nasdaq_accounts():
     assert acc["nasdaq-1"][0][1] == pytest.approx(C.START_CAPITAL * (1 + 4 * r)) and acc["nasdaq-3"][0][2] == 12
     assert nasdaq.gearing(dict(udsving=.002), .12) == nasdaq.LOFT
     assert nasdaq.site_data([d])["bots"][0]["plus"] == 1 and nasdaq.site_data([])["bots"][2]["saldo"] == C.START_CAPITAL
+
+
+FRA = 108000                                        # botten starter kl. 3
+
+
+def fastebud_dag(handler, midte=100., K=145., haard=0, trin=3000, slut=None):
+    """Kører et par minutter med ét par, halvt spread 0,2 % og ingen uro. handler: [(trin, kurs, mængde, 1 for køb eller -1 for salg)]."""
+    x = np.array(handler, float).reshape(-1, 4)
+    m = np.full((1, revolutx.TRIN), 100., np.float32)
+    m[0, FRA + 1500:] = midte
+    return revolutx.faste((FRA + x[:, 0]) / 10 + .01, np.zeros(len(x), int), x[:, 1], x[:, 2], x[:, 3], m, np.array([.0002]), np.full((1, revolutx.S), .002),
+                          np.zeros((1, revolutx.S)), np.array([0.]), K, haard, slut=slut or FRA + trin)
+
+
+def test_fastebud_buys_low_and_sells_high():
+    # Buddet ligger 0,25 % under midten, salget 0,14 % over (0,7 x halvt spread). Højst en fjerdedel af kontoen pr. par.
+    saldo, n, omsat, udnyttet = fastebud_dag([(100, 99.7, 10, -1), (200, 100.2, 10, 1)])
+    v = 145 / 4
+    assert (n, udnyttet) == (2, 0) and saldo == pytest.approx(145 + v * (100.14 / 99.75 - 1)) and omsat == pytest.approx(v * (1 + 100.14 / 99.75))
+
+
+def test_fastebud_needs_a_worse_price_to_fill():
+    # Salg til en bedre kurs end buddet rammer os ikke, og en lille handel giver kun en lille del.
+    assert fastebud_dag([(100, 99.76, 10, -1)])[:2] == (145., 0)
+    assert fastebud_dag([(100, 99.7, .1, -1), (200, 100.2, 10, 1)])[2] == pytest.approx(.1 * (99.75 + 100.14))
+
+
+def test_fastebud_sells_everything_at_the_end():
+    # Købt, men aldrig solgt: ved dagens slut sælges til markedet med spread og gebyr.
+    saldo, n, *_ = fastebud_dag([(100, 99.7, 10, -1)])
+    assert n == 2 and saldo == pytest.approx(145 + 145 / 4 * (100 * (1 - .002 - revolutx.TAKER) / 99.75 - 1))
+
+
+def test_fastebud_old_bids_are_exploited():
+    # Kursen falder 2 % på et øjeblik, og buddet når ikke at flytte sig.
+    _, n, _, udnyttet = fastebud_dag([], midte=98.)
+    haard = fastebud_dag([], midte=98., haard=1)
+    assert udnyttet == haard[3] == 1 and n == 2 and haard[0] == pytest.approx(145 + 145 / 4 * (98 * (1 - .002 - revolutx.TAKER) / 99.75 - 1))
+
+
+def glemte_dag(koeb, handler=(), maade=revolutx.NORMAL, slut=3000):
+    """Ét par, som stiger fra 100 til 101 i trin 1.000. koeb: [(trin, kurs, mængde)], de salgsbud, andre købte. handler: som i fastebud_dag."""
+    k, x = np.array(koeb, float).reshape(-1, 3), np.array(handler, float).reshape(-1, 4)
+    m = np.full((1, revolutx.TRIN), 100., np.float32)
+    m[0, FRA + 1000:] = 101
+    nul = lambda y: np.zeros(len(y), int)
+    return revolutx.glemte((FRA + k[:, 0]) / 10 + .01, nul(k), k[:, 1], k[:, 2], (FRA + x[:, 0]) / 10 + .01, nul(x), x[:, 1], x[:, 2], x[:, 3], m, np.array([.0002]), np.full((1, revolutx.S), .002),
+                           np.array([0.]), 145., *maade[1:], slut=FRA + slut)
+
+
+def test_glemte_buys_a_forgotten_ask_and_sells_above_the_market():
+    # Købt til 100,1 med 0,09 % i gebyr, solgt 0,16 % over den nye kurs på 101 (0,8 x halvt spread). Højst en fjerdedel af kontoen.
+    saldo, n, omsat, udnyttet = glemte_dag([(1020, 100.1, 10)], [(1100, 101.2, 10, 1)])
+    v, salg = 145 / 4, 101 * 1.0016
+    assert (n, udnyttet) == (2, 0) and saldo == pytest.approx(145 - v * 1.0009 + v / 100.1 * salg) and omsat == pytest.approx(v * (1 + salg / 100.1))
+    assert glemte_dag([(1020, 100.1, .1)], [(1100, 101.2, 10, 1)])[2] == pytest.approx(.1 * (100.1 + salg))
+
+
+def test_glemte_only_buys_what_was_already_forgotten():
+    # Kun 0,5 sekund efter springet, eller under 0,3 % for billigt: ikke købt.
+    assert glemte_dag([(1005, 100.1, 10)])[:2] == glemte_dag([(1020, 100.8, 10)])[:2] == glemte_dag([(900, 100., 10)])[:2] == (145., 0)
+    # Den hårde regning kræver tre sekunder, og den køber 0,05 % dyrere.
+    assert glemte_dag([(1040, 100.1, 10)], maade=revolutx.HAARDT)[1] == 0
+    saldo, n, *_ = glemte_dag([(1060, 100.1, 10)], [(1200, 101.2, 10, 1)], revolutx.HAARDT)
+    v = 145 / 4
+    assert n == 2 and saldo == pytest.approx(145 - v * 1.0009 + v / 100.1 / 1.0005 * 101 * 1.0016 * .9991)
+
+
+def test_glemte_sells_everything_at_the_end():
+    saldo, n, *_ = glemte_dag([(1020, 100.1, 10)])
+    assert n == 2 and saldo == pytest.approx(145 + 145 / 4 * (101 / 100.1 * (1 - .002 - revolutx.TAKER) - 1 - revolutx.TAKER))
+
+
+def test_revolutx_day_covers_every_account():
+    # Et helt døgn gennem regn(): kursen hopper op hver anden time, og nogens salgsbud bliver købt til den gamle pris fem sekunder efter.
+    pytest.importorskip("numba")                    # for langsomt uden
+    F = np.repeat(100 * 1.01 ** (np.arange(24) % 2), 36000)
+    t = np.arange(5, revolutx.S, 20.)
+    side = np.where(np.arange(len(t)) % 2, 1, -1)
+    x = np.c_[t, F[(t * 10).astype(int)] * (1 + .002 * side), np.full(len(t), 5.), side]
+    glemt = np.array([[h * 3600 + 5., 100.2, 5., 1] for h in range(5, 23, 2)])
+    x = np.concatenate([x[~np.isin(x[:, 0], glemt[:, 0])], glemt])
+    H, B = {"AAA/USD": x[np.argsort(x[:, 0])]}, {"AAA": (F.astype(np.float32), .0002), "EUR": (np.full(revolutx.TRIN, 1.1, np.float32), .0001)}
+    R = {r["konto"]: r for r in revolutx.regn("2026-12-23", H, B, {"AAA/USD": .01}, dict(revolutx.SALDO))}
+    assert [*R] == [*revolutx.SALDO] and R["glemte-1"]["saldo"] > 145 and R["glemte-1"]["handler"] >= 18
+    assert R["glemte-1"]["afkast"] > R["glemte-2"]["afkast"] and all(np.isfinite(r["saldo"]) for r in R.values())
+
+
+def test_revolutx_signals_have_no_lookahead():
+    t = np.sort(rng.uniform(0, revolutx.S, 4000))
+    side = rng.choice([-1, 1], 4000)
+    F = 100 * np.exp(np.cumsum(rng.normal(0, 1e-5, revolutx.S)))
+    x = np.c_[t, F[t.astype(int)] * (1 + .002 * side), np.ones(4000), side]
+    skaevt, spread = revolutx.skaevt_og_spread(x, F)
+    assert spread[20000] == pytest.approx(.002, abs=2e-4) and abs(skaevt[20000]) < 2e-4
+    G, y = F.copy(), x.copy()
+    G[40000:] *= 1.5
+    y[t > 40000, 1] *= 1.1
+    for a, b in ((revolutx.skaevt_og_spread(y, G), (skaevt, spread)), ((revolutx.uro(G),), (revolutx.uro(F),))):
+        assert all((u[:40000] == v[:40000]).all() for u, v in zip(a, b))
+    B = {"AAA": (np.repeat(F, 10), .0002), "EUR": (np.full(revolutx.TRIN, 1.1), .0001)}
+    C2 = {"AAA": (np.repeat(G, 10), .0002), "EUR": B["EUR"]}
+    assert (revolutx.omregning({"AAA/USD": x}, B, "USD")[:40000] == revolutx.omregning({"AAA/USD": y}, C2, "USD")[:40000]).all()
+
+
+def test_revolutx_merges_one_order():
+    x = revolutx.samlet(np.array([[1, 10, 1, -1], [1, 9.9, 2, -1], [1.5, 9.8, 1, -1], [1.5, 10.1, 1, 1]]))
+    assert x.tolist() == [[1, 10, 3, -1], [1.5, 9.8, 1, -1], [1.5, 10.1, 1, 1]]
+
+
+def test_revolutx_midprice():
+    # Hver anden handel er et salg til budkursen 99,9 og et køb til udbudskursen 100,1: midten er 100.
+    n = 2000
+    t = revolutx.ms("2026-12-23") + np.arange(n) * 500.
+    salg = np.arange(n) % 2 == 0
+    m, sp = revolutx.midterkurs((np.where(salg, 99.9, 100.1), t, salg), "2026-12-23")
+    assert sp == pytest.approx(.002, rel=.01) and np.allclose(m, 100, atol=.001) and len(m) == revolutx.TRIN
+    assert revolutx.midterkurs((np.ones(99), t[:99], salg[:99]), "2026-12-23") is None
+
+
+def test_revolutx_accounts(tmp_path, monkeypatch):
+    spurgt = []
+    monkeypatch.setattr(revolutx, "findes", lambda moent, dag: dag < "2026-12-25")
+    monkeypatch.setattr(revolutx, "revolut", lambda sti, **q: {"AAA/USD": dict(quote_step="0.01"), "BTC/USD": dict(quote_step="0.01"), "AAA/GBP": dict(quote_step="1")})
+    monkeypatch.setattr(revolutx, "hent", lambda dag, par: (spurgt.append((dag, [*par])), {}))
+    monkeypatch.setattr(revolutx, "regn", lambda dag, H, B, trin, saldi: [dict(dag=dag, konto=k, saldo=round(saldi[k] * 1.01, 4), afkast=.01, handler=5, omsat=9, udnyttet=0) for k in revolutx.SALDO])
+    nu = datetime.fromisoformat("2026-12-27T09:00+00:00").timestamp()
+    revolutx.main(nu, tmp_path)
+    revolutx.main(nu, tmp_path)                     # den 25. mangler hos Binance, så der kommer ikke mere
+    rows = revolutx.laes(tmp_path)
+    assert spurgt == [("2026-12-23", ["AAA/USD"]), ("2026-12-24", ["AAA/USD"])] and len(rows) == 20
+    b = revolutx.site_data(rows)["bots"]
+    assert b[0]["saldo"] == pytest.approx(145 * 1.01 ** 2, abs=1e-3) and b[9]["afkast"] == pytest.approx(.0201, abs=1e-5) and b[0]["plus"] == b[0]["dage"] == 2
+    assert revolutx.site_data([])["bots"][3]["saldo"] == 725
