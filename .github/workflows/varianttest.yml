@@ -42,4 +42,4 @@ jobs:
           path: revxdata
           key: revxL-${{ github.run_id }}
           restore-keys: revxL-
-      - run: TIL=2026-06-31 python -m bots.revx_sikret
+      - run: python -m bots.revx_snup5
