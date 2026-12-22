@@ -22,19 +22,4 @@ jobs:
           path: revxdata
           key: revxH-${{ github.run_id }}
           restore-keys: revxH-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxI-${{ github.run_id }}
-          restore-keys: revxI-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxJ-${{ github.run_id }}
-          restore-keys: revxJ-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxK-${{ github.run_id }}
-          restore-keys: revxK-
-      - run: python -m bots.revx_ms3
+      - run: REGEL=ny python -m bots.revx_ms3
