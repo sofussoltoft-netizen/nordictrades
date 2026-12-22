@@ -20,6 +20,16 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
+          key: revxD-${{ github.run_id }}
+          restore-keys: revxD-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
           key: revxM-${{ github.run_id }}
           restore-keys: revxM-
-      - run: python -W ignore -m bots.revx_dybe0 optaget
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxO-${{ github.run_id }}
+          restore-keys: revxO-
+      - run: python -W ignore -m bots.revx_snup_bbo4

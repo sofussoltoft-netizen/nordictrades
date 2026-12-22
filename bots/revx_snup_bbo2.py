@@ -11,6 +11,13 @@ MAPPE, X, OVER = "revxdata", .003, .8
 STABIL = ("USDC", "USDT", "EURC", "PAXG", "XAUT", "DAI", "USDS", "PYUSD", "RLUSD", "USDG", "BTC", "ETH", "SOL", "XRP")
 
 
+def lige(bid, ask):
+    """Mens en stor markedsordre bliver handlet, viser Revolut X den som et bud op til 5 % på den forkerte side. Ingen andre kan handle til den kurs, så imens er der intet salgsbud, og købsbuddet er det seneste rigtige."""
+    with np.errstate(all="ignore"): ok = ask > bid
+    print("KRYDS %.4f%% af alle bud, %d gange med mere end 2%% på den forkerte side" % (100 * (np.isfinite(ask + bid) & ~ok).mean(), ((d := np.nan_to_num(bid / ask - 1, nan=0.) > .02)[1:] & ~d[:-1]).sum()), flush=True)
+    b = np.where(ok, bid, np.nan); ix = np.maximum.accumulate(np.where(ok, np.arange(len(b))[:, None], 0), 0); return np.take_along_axis(b, ix, 0), np.where(ok, ask, np.nan)
+
+
 def laes(fil):
     z = np.load(fil, allow_pickle=False); par, rv, tid = list(z["par"]), z["rv"], z["rt"][:, 1]
     ib = {b: i for i, b in enumerate(z["bi"])}; bm = fremad(z["bt"], z["bv"].mean(2), tid); rm = rv.mean(2)
@@ -25,7 +32,7 @@ def laes(fil):
     with np.errstate(all="ignore"):
         skaev = loebende(rm / F - 1, 10800, 600); h = loebende((rv[:, :, 1] - rv[:, :, 0]) / rm / 2, 10800, 600)
     H = {p: z[f"h{i}"] for i, p in enumerate(z["hp"])}
-    return par, tid, rv[:, :, 0], rv[:, :, 1], F * (1 + skaev), h, skaev, H
+    return par, tid, *lige(rv[:, :, 0], rv[:, :, 1]), F * (1 + skaev), h, skaev, H
 
 
 def konto(tid, bid, ask, M, h, ok, T, K, slip=1, andre=0., gebyr=0., seed=0, par_ok=None):

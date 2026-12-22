@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 import numpy as np
 from . import revolutx as rx
 from .revx_snup_bbo import fremad, loebende
-from .revx_snup_bbo2 import STABIL
+from .revx_snup_bbo2 import STABIL, lige
 from .revx_snup_bbo3 import konto
 
 warnings.filterwarnings("ignore"); MAPPE = "revxdata"; GROV = .005; REGLER = {"låst": (.003, .8, 7200, 9.), "hurtig": (.004, 0., 7200, 9.), "begge": (.004, .8, 14400, -.001)}
@@ -22,7 +22,7 @@ def laes(fil):
         if not len(z[f"t{i}"]): continue
         v = z[f"v{i}"].astype(np.float32); sp = np.nanmedian(v[:: max(1, len(v) // 400), :, 1] / v[:: max(1, len(v) // 400), :, 0] - 1, 0); mid = v.mean(2); mid[:, ~(sp <= GROV)] = np.nan; K[k] = fremad(z[f"t{i}"], mid, tid)
     H = {p: z[f"h{i}"] for i, p in enumerate(z["hp"])}; H = {p: h[h[:, 0] > tid[0]] for p, h in H.items()}; F3 = {p: (z[f"h{i}"][:, 0] < tid[0]).sum() for i, p in enumerate(z["hp"])}
-    return par, moent, im, tid, rv[:, :, 0], rv[:, :, 1], rm, K, H, F3
+    return par, moent, im, tid, *lige(rv[:, :, 0], rv[:, :, 1]), rm, K, H, F3
 
 
 def marked(par, im, tid, rm, rv0, rv1, R):
