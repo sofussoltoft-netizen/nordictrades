@@ -19,12 +19,7 @@ jobs:
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
       - uses: actions/cache/restore@v4
         with:
-          path: smaadata
-          key: smaadata-${{ github.run_id }}
-          restore-keys: smaadata-
-      - uses: actions/cache/restore@v4
-        with:
-          path: tynddata
-          key: tynddata-${{ github.run_id }}
-          restore-keys: tynddata-
-      - run: python -m bots.tynd_test
+          path: revxdata
+          key: revxB-${{ github.run_id }}
+          restore-keys: revxB-
+      - run: FASE=tjek REGEL='L=1,hmin=.001,c1=.9,dmin=.0025,kv=1.,c2=.7,T=14400,andel=.25' python -m bots.revx9
