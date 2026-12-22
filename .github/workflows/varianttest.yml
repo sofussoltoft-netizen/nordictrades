@@ -20,6 +20,11 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
+          key: revxA-${{ github.run_id }}
+          restore-keys: revxA-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
           key: revxB-${{ github.run_id }}
           restore-keys: revxB-
-      - run: FASE=tjek python -m bots.revx9 | grep -E 'VALGT|KONTO tjek|snit af alle|efter kv|efter L '
+      - run: FASE=valg python -m bots.revx10 && FASE=tjek python -m bots.revx10

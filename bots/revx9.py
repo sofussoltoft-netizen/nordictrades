@@ -120,20 +120,28 @@ def koer(G, fra, til):
 def main():
     fase = os.environ.get("FASE", "valg")
     G = GITTER
-    if os.environ.get("REGEL"):
-        G = [eval("dict(" + os.environ["REGEL"] + ")")]
+    if fase == "laast":                                                    # kun den valgte regel vises for den låste periode
+        G = [dict(VALGT, L=lag) for lag in (1, 2)]
     t0 = time.time()
     dage, R = koer(G, *FASER[fase])
     A = np.array([r[2] for r in R])                                        # dag x konto x indstilling x tal
     print("KONTO", fase, len(dage), "dage", dage, "|", len(G), "indstillinger | par pr. dag", [len(r[1]) for r in R], "| sek.", round(time.time() - t0), flush=True)
     vis = lambda g: " ".join(f"{k}={v}" for k, v in g.items())
     if VALGT in G:
-        for lag in (1, 2, 4):
+        for lag in sorted({g["L"] for g in G}):
             j = G.index(dict(VALGT, L=lag))
             for c, navn in enumerate(KONTI):
                 x = A[:, c, j]
                 print("VALGT L=%d %-42s | %s | uden bedste dag %+.2f%% | handler %.0f oms. %.1fx i mønter %.0f%% dybest %+.1f%% ramt %.0f, gevinster %.2f%% tab %.2f%% pr. dag | dage: %s" % (
                     lag, navn, tael(x[:, 0]), 100 * np.sort(x[:, 0])[:-1].mean(), x[:, 1].mean(), x[:, 2].mean(), 100 * x[:, 4].mean(), 100 * x[:, 5].min(), x[:, 6].mean(), 100 * x[:, 7].mean(), 100 * x[:, 8].mean(), " ".join("%+.2f" % (100 * q) for q in x[:, 0])), flush=True)
+    if fase == "laast":
+        s = {}
+        for r in R:
+            for a, q in zip(r[1], r[3][1, 0]):
+                s.setdefault(a, []).append(100 * float(q))
+        o = sorted(s, key=lambda a: -sum(s[a]))
+        print("VALGT bidrag pr. par i alt (725 USD): " + ", ".join("%s %+.2f (%d d)" % (a, sum(s[a]), len(s[a])) for a in o[:14]), "...", ", ".join("%s %+.2f" % (a, sum(s[a])) for a in o[-8:]))
+        return
     for c, navn in enumerate(KONTI):
         B = A[:, c, :, 0]
         print("KONTO --", navn, ": snit af alle %+.2f%%/dag, andel i plus %.0f%%" % (100 * B.mean(), 100 * (B.mean(0) > 0).mean()))
