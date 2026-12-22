@@ -12,8 +12,8 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np
 from .data import NY, alpaca_headers, get
 
-DIR = "smaadata"
-FROM, TO = date(2021, 1, 1), date(2026, 12, 18)
+DIR = os.environ.get("MAPPE", "smaadata")
+FROM, TO = (date.fromisoformat(os.environ.get(k, v)) for k, v in (("FRA", "2021-01-01"), ("TIL", "2026-12-18")))
 SKIP = re.compile(r"\b(ETF|ETN|Fund|Funds|ProShares|Direxion|iShares|SPDR|Warrants?|Units?|Rights?|Preferred|Notes?|Debentures?|Depositary Shares, each|T-Rex|GraniteShares|Tradr|Defiance|Leverage Shares|YieldMax|2X|3X)\b", re.I)
 hd = alpaca_headers()
 _lock, _next = threading.Lock(), [0.0]
