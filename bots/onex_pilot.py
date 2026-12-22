@@ -45,21 +45,22 @@ if __name__ == "__main__":
     for x in sorted(T, key=lambda x: -f(x.get("quote_volume") or 0)):
         n = navn(x)
         if n not in A: continue
-        b, a = f(x.get("best_bid")), f(x.get("best_ask")); bs = n.split("_")[0] + "USDT"; bm = sum(B[bs]) / 2 if bs in B else np.nan; q = n.split("_")[1] if "_" in n else ""; bm = bm / eur if q == "EUR" else bm
-        O = prov("bog " + n, lambda: hent(f"{OT}/order-book/{n}", depth=200)) or {}; m = (a + b) / 2; dyb = lambda side, s, d: sum(f(z.get("price")) * f(z.get("amount")) for z in O.get(side, []) if s * (f(z.get("price")) / m - 1) <= d)
+        b, a = f(x.get("highest_bid")), f(x.get("lowest_ask")); bs = n.split("_")[0] + "USDT"; bm = sum(B[bs]) / 2 if bs in B else np.nan; q = n.split("_")[1] if "_" in n else ""; bm = bm / eur if q == "EUR" else bm
+        O = prov("bog " + n, lambda: hent(f"{OT}/order-book/{n}")) or {}; m = (a + b) / 2; dyb = lambda side, s, d: sum(f(z.get("price")) * f(z.get("amount")) for z in O.get(side, []) if s * (f(z.get("price")) / m - 1) <= d)
         print("OX %-14s %-16s spread %.3f%% | handlet i døgnet %.0f %s | mod Binance %+.3f%% | i bogen inden for 0,05/0,2/1 %%: køb %s salg %s" % (n, A[n].get("type"), 100 * (a / b - 1), f(x.get("quote_volume")), q, 100 * (m / bm - 1), "/".join("%.0f" % dyb("bids", -1, d) for d in (.0005, .002, .01)), "/".join("%.0f" % dyb("asks", 1, d) for d in (.0005, .002, .01))), flush=True); time.sleep(.2)
     print("OX sek.", round(time.time() - t0), flush=True)
     for n in [x for x in ("BTC_USD_P", "BTC_USD_F", "BTC_EUR", "ETH_EUR", "SOL_EUR") if x in A] + [k for k, x in A.items() if "FUTURE" in str(x.get("type"))][:4]:
         for fra, til in (("2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z"), ("2026-06-01T00:00:00Z", "2026-06-02T00:00:00Z"), ("2025-06-01T00:00:00Z", "2025-06-02T00:00:00Z"), ("2024-06-03T00:00:00Z", "2024-06-04T00:00:00Z")):
-            c = prov("lys " + n, lambda: hent(f"{OT}/candlesticks/{n}", unit="MINUTES", period=1, **{"from": fra, "to": til})); c = c.get("candlesticks", c) if isinstance(c, dict) else c
-            if c is not None: v = [f(z.get("volume")) for z in c]; print("OX lys", n, fra[:10], len(c), "minutter, med handel:", sum(q > 0 for q in v), "| eksempel", json.dumps(c[0])[:400] if c and fra[:4] == "2026" else "", flush=True)
+            c = prov("lys " + n, lambda: hent(f"{OT}/candlesticks/{n}", unit="MINUTES", period=1, **{"from": fra, "to": til})); svar = str(c)[:200]; c = c.get("candlesticks") if isinstance(c, dict) else c; c = [z for z in c or [] if isinstance(z, dict) and fra <= z["start_time"] < til]
+            if not c: print("OX lys", n, fra[:10], "ingen:", svar)
+            else: v = [f(z.get("volume")) for z in c]; print("OX lys", n, fra[:10], len(c), "minutter, med handel:", sum(q > 0 for q in v), "| eksempel", json.dumps(c[0])[:400] if c and fra[:4] == "2026" else "", flush=True)
             time.sleep(.3)
     prov("gebyrer", lambda: print("OX gebyrer", json.dumps(hent(OT + "/fees"))[:1200])); prov("rente", lambda: print("OX rente", json.dumps(hent(OT + "/funding-rate"))[:800]))
     # et minut: halter buddene efter Binance?
     P = [n for n in map(navn, T) if n in A and n.split("_")[0] + "USDT" in B]; S = []; slut = time.time() + 60 * float(os.environ.get("MIN", "3"))
     while time.time() < slut:
         a0 = time.time()
-        try: x = {navn(z): (f(z.get("best_bid")), f(z.get("best_ask"))) for z in hent(OT + "/market-ticker")}; y = {z["symbol"]: (f(z["bidPrice"]), f(z["askPrice"])) for z in hent(BI + "/ticker/bookTicker", symbols=json.dumps(sorted({n.split("_")[0] + "USDT" for n in P} | {"EURUSDT"}), separators=(",", ":")))}
+        try: x = {navn(z): (f(z.get("highest_bid")), f(z.get("lowest_ask"))) for z in hent(OT + "/market-ticker")}; y = {z["symbol"]: (f(z["bidPrice"]), f(z["askPrice"])) for z in hent(BI + "/ticker/bookTicker", symbols=json.dumps(sorted({n.split("_")[0] + "USDT" for n in P} | {"EURUSDT"}), separators=(",", ":")))}
         except Exception as e: print("OX fejl", str(e)[:200]); time.sleep(2); continue
         e = sum(y["EURUSDT"]) / 2; S.append([(*x.get(n, (np.nan, np.nan)), *(z / (e if n.split("_")[1] == "EUR" else 1) for z in y[n.split("_")[0] + "USDT"])) for n in P]); time.sleep(max(0, a0 + 1 - time.time()))
     S = np.array(S); m = (S[:, :, 0] + S[:, :, 1]) / 2; bm = (S[:, :, 2] + S[:, :, 3]) / 2; r = m / bm; sk = np.nanmedian(r, 0)
