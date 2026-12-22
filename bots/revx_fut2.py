@@ -36,7 +36,7 @@ def en(dag):
 
 
 def main():
-    dage = sorted(x[1:-4] for x in os.listdir(MAPPE) if x.startswith("f2") and os.path.exists(f"{MAPPE}/v{x[1:-4]}.pkl")); t0 = time.time(); en(dage[0])
+    dage = sorted(x[1:-4] for x in os.listdir(MAPPE) if x.startswith("f2") and os.path.exists(f"{MAPPE}/v{x[1:-4]}.pkl") and x[1:-4] in os.environ.get("DAGE", x)); t0 = time.time(); en(dage[0])
     with ProcessPoolExecutor(4) as ex: L = [*ex.map(en, dage)]
     R, I = {d: u for d, u, _ in L}, {d: i for d, _, i in L}; P = ("jan-jun", "jul-sep", "okt-dec", "8.-21. dec"); print("F2", len(dage), "dage | sek.", round(time.time() - t0), "| par/i brug/typisk spread på futuren %:", " ".join("%d/%d/%.2f" % (i["par"], i["i_brug"], i["spread"]) for i in I.values()), "| for upræcise:", sorted({m for i in I.values() for m in i["grove"]}), flush=True)
     for navn in REGLER:

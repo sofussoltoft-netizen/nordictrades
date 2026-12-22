@@ -10,7 +10,7 @@ from .revx_tabel import MAPPE, en
 
 
 def main():
-    dage = sorted(x[1:-4] for x in os.listdir(MAPPE) if x.startswith("v2") and os.path.exists(f"{MAPPE}/m{x[1:-4]}.pkl")); t0 = time.time(); en(dage[0])
+    dage = sorted(x[1:-4] for x in os.listdir(MAPPE) if x.startswith("v2") and os.path.exists(f"{MAPPE}/m{x[1:-4]}.pkl") and x[1:-4] in os.environ.get("DAGE", x)); t0 = time.time(); en(dage[0])
     with ProcessPoolExecutor(4) as ex: R = dict(ex.map(en, dage))
     print("TI", len(dage), "dage:", " ".join(dage), "| sek.", round(time.time() - t0), flush=True)
     for navn in REGLER:
