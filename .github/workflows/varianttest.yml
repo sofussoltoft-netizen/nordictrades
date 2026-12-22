@@ -17,9 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: MIN=60 python -m bots.revx_bbo
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: revxdata
-          key: revxD-${{ github.run_id }}
+      - run: python -m bots.revx_konf
