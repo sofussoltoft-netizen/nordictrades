@@ -55,13 +55,14 @@ def main():
             for W in (15, 60, 240):
                 F = normal(x, W, ref)
                 for dk, ds in product((0., .5e-4, 1e-4, 2e-4, 4e-4), (0., .5e-4, 1e-4, 2e-4, 4e-4)):
-                    for sag, (lat, andre, g) in dict(normal=(.5, 0., 0.), mellem=(1., .5, 0.)).items():
+                    for sag, (lat, andre, g) in dict(normal=(.5, 0., 0.), mellem=(1., .5, 0.), hård=(2., .8, .0009)).items():
                         R.setdefault((p, W, dk, ds, sag), []).append(koer(x[:, 0], x[:, 1], x[:, 2], x[:, 3], F, trin[p], 145., dk, ds, lat, andre, 1, g, 0))
     par = sorted({k[0] for k in R}); print("SM", len(dage), "dage,", len(par), "par,", len(R) // 2, "udgaver", flush=True)
-    for sag in ("normal", "mellem"):
+    jan = np.array([d < "2026-07" for d in dage]); print("SM valgt på %d dage før juli, resten er tjek" % jan.sum())
+    for sag in ("normal", "mellem", "hård"):
         for p in par:
-            z = sorted(((np.mean([v[0] for v in R[k]]), k) for k in R if k[0] == p and k[4] == sag), reverse=True)[:2]
-            for m, k in z: v = np.array(R[k]); print("SM %-6s %-10s W=%3d min køb -%.3f%% salg +%.3f%%: %+.3f%%/dag, i plus %d af %d, køb/salg pr. dag %.0f/%.0f, solgt til sidst %.0f%%" % (sag, p, k[1], 100 * k[2], 100 * k[3], 100 * m, (v[:, 0] > 0).sum(), len(v), v[:, 1].mean(), v[:, 2].mean(), 100 * v[:, 3].mean()), flush=True)
+            z = sorted(((np.mean([v[0] for v, j in zip(R[k], jan if len(R[k]) == len(jan) else [True] * 99) if j or not jan.any()]), k) for k in R if k[0] == p and k[4] == sag), reverse=True)[:4]; alle = [np.mean([v[0] for v in R[k]]) for k in R if k[0] == p and k[4] == sag]; print('SM %s %s: %d af %d udgaver i plus på alle dage, median %+.3f%%/dag' % (sag, p, sum(a > 0 for a in alle), len(alle), 100 * np.median(alle)))
+            for m, k in z: v = np.array(R[k]); print("SM %-6s %-10s W=%3d min køb -%.3f%% salg +%.3f%%: valgt %+.3f, alle %+.3f, efter juli %+.3f%%/dag, i plus %d af %d, køb/salg pr. dag %.0f/%.0f, solgt til sidst %.0f%%" % (sag, p, k[1], 100 * k[2], 100 * k[3], 100 * m, 100 * v[:, 0].mean(), 100 * (v[~jan, 0].mean() if len(v) == len(jan) and (~jan).any() else np.nan), (v[:, 0] > 0).sum(), len(v), v[:, 1].mean(), v[:, 2].mean(), 100 * v[:, 3].mean()), flush=True)
 
 
 if __name__ == "__main__":
