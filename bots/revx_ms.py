@@ -73,7 +73,9 @@ def konto(t, w, p, q, sg, M, sp, H, V, trin, lat, hmin, c1, dmin, kv, c2, T, and
     slut = (S - 61) * 10
     for g in range(start, slut + 1):
         k, sk, sg_ = g - lat, (g - lat) // 10, g // 10
-        bedst, hvem, hvad, akt, bundet = 0., -1, 0, 0, 0.
+        bedst, hvem, hvad, akt, bundet, bf = 0., -1, 0, 0, 0., 0.
+        for j in range(P):
+            bf += rest[j]                                                       # penge bundet i åbne bud
         for j in range(P):
             m, h = M[j, k], H[j, sk]
             if inv[j] > 0 and (g - ind[j] > T * 10 or g == slut):
@@ -87,7 +89,7 @@ def konto(t, w, p, q, sg, M, sp, H, V, trin, lat, hmin, c1, dmin, kv, c2, T, and
             z = 0.
             if b > 0:
                 if rest[j] <= 0:
-                    z = 1. if cash > bundet + 1 else 0.
+                    z = 1. if min(cash - bf, cash / aktive, andel * K - inv[j] * b) > .5 else 0.
                 elif bid[j] > b * (1 + tol):
                     z = 2. + 1e3 * (bid[j] / b - 1)
                 elif bid[j] < b * (1 - 2 * tol):
@@ -111,14 +113,14 @@ def konto(t, w, p, q, sg, M, sp, H, V, trin, lat, hmin, c1, dmin, kv, c2, T, and
         if hvem >= 0:
             j = hvem; m, h = M[j, k], H[j, sk]; fl += 1
             if hvad == 0:
-                ny += rest[j] <= 0
+                var = rest[j] > 0
                 bundet -= rest[j]; rest[j] = bid[j] = 0.
                 if h >= hmin and h > 0 and sg_ < S - 3600 and inv[j] * m < andel * K * .8:
                     b = m * (1 - max(dmin, c1 * h, kv * V[j, sk]))
                     b = np.floor(b / trin[j] + 1e-9) * trin[j] if trin[j] > 0 else b
                     v = min(cash - bundet, cash / aktive, andel * K - inv[j] * b)
                     if v > .5:
-                        rest[j] = v; bid[j] = b
+                        rest[j] = v; bid[j] = b; ny += not var
             else:
                 ny += ask[j] <= 0
                 a = m * (1 + (max(c2 * h, .0002) if g - ind[j] < T * 5 else 0.))
