@@ -153,13 +153,10 @@ def main():
     p = f"{DIR}/nyheder.pkl"
     if os.path.exists(p) and not any(pickle.load(open(p, "rb")).values()):
         os.remove(p)   # en tom hentning må ikke genbruges
-    for q in (dict(symbols="AAPL", start="2024-05-01T20:00:00Z", end="2024-05-03T13:30:00Z"),
-              dict(symbols="AAPL", start="2024-05-01T20:00:00Z", end="2024-05-03T13:30:00Z", include_content="false", sort="asc", limit=50),
-              dict(symbols="AAPL,TSLA", start="2024-05-01T20:00:00Z", end="2024-05-03T13:30:00Z"),
-              dict(symbols="AAPL,ZZZZQ", start="2024-05-01T20:00:00Z", end="2024-05-03T13:30:00Z"),
-              dict(symbols="AAPL")):
-        d = api("https://data.alpaca.markets/v1beta1/news?" + urllib.parse.urlencode(q))
-        print("nyhedsprøve", q, "->", {k: len(v) if isinstance(v, list) else bool(v) for k, v in d.items()}, flush=True)
+    for q in [dict(symbols="AAPL", start=f"{x}-05T00:00:00Z", end=f"{x}-09T00:00:00Z") for x in ("2021-05", "2023-05", "2025-05", "2025-11", "2026-05", "2026-09", "2026-11", "2026-12")] + [
+            dict(symbols="AAPL", end="2024-05-03T00:00:00Z"), dict(symbols="AAPL", start="2024-05-01", end="2024-05-03"), dict(start="2024-05-01T00:00:00Z", end="2024-05-03T00:00:00Z"), dict(symbols="AAPL", sort="asc")]:
+        r = api("https://data.alpaca.markets/v1beta1/news?" + urllib.parse.urlencode(q)).get("news") or []
+        print("nyhedsprøve", q, "->", len(r), r[0]["created_at"] if r else "", r[-1]["created_at"] if r else "", flush=True)
     if os.environ.get("KUN_PROEVE"):
         return
     saved("nyheder", lambda: news(ev))
