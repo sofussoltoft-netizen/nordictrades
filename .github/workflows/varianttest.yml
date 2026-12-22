@@ -22,4 +22,4 @@ jobs:
           path: revxdata
           key: revxdata-${{ github.run_id }}
           restore-keys: revxdata-
-      - run: python -m bots.revx8
+      - run: FASE=laast python -m bots.revx9
