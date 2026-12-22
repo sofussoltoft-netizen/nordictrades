@@ -8,7 +8,7 @@ from .short_live import Api
 
 def main():
     ny = N.hent(Api(), date(2026, 5, 20), "2026-12-18")
-    ds, a = load("etf", range(2026, 2027))["QQQ"]
+    ds, a = load("etf", range(2025, 2027))["QQQ"]
     gl = [(str(date.fromordinal(int(d))), x) for d, x in zip(ds, a)]
     A, B = ({d: N.dagens(D, i) for i, (d, _) in enumerate(D) if i > 91} for D in (ny, gl))
     faelles = sorted(set(A) & set(B))
