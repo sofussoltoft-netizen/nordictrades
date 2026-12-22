@@ -57,4 +57,4 @@ jobs:
           path: revxdata
           key: revxS-${{ github.run_id }}
           restore-keys: revxS-
-      - run: python -W ignore -m bots.revolutx_ny_prove
+      - run: python -W ignore -m bots.revx_udgang
