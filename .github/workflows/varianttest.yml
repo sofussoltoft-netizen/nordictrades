@@ -20,6 +20,11 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxdata-51084341851-x
-          restore-keys: revxdata-51084341851
-      - run: FASE=laast python -m bots.revx9
+          key: revxA-${{ github.run_id }}
+          restore-keys: revxA-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxB-${{ github.run_id }}
+          restore-keys: revxB-
+      - run: FASE=valg python -m bots.revx9
