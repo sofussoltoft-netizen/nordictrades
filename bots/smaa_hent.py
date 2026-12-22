@@ -150,6 +150,18 @@ def main():
     ev = saved("spring", lambda: events(raw, adj))
     print(sum(map(len, ev.values())), "kursspring på", len(ev), "dage", flush=True)
     saved("minutter", lambda: intraday(ev))
+    p = f"{DIR}/nyheder.pkl"
+    if os.path.exists(p) and not any(pickle.load(open(p, "rb")).values()):
+        os.remove(p)   # en tom hentning må ikke genbruges
+    for q in (dict(symbols="AAPL", start="2024-05-01T20:00:00Z", end="2024-05-03T13:30:00Z"),
+              dict(symbols="AAPL", start="2024-05-01T20:00:00Z", end="2024-05-03T13:30:00Z", include_content="false", sort="asc", limit=50),
+              dict(symbols="AAPL,TSLA", start="2024-05-01T20:00:00Z", end="2024-05-03T13:30:00Z"),
+              dict(symbols="AAPL,ZZZZQ", start="2024-05-01T20:00:00Z", end="2024-05-03T13:30:00Z"),
+              dict(symbols="AAPL")):
+        d = api("https://data.alpaca.markets/v1beta1/news?" + urllib.parse.urlencode(q))
+        print("nyhedsprøve", q, "->", {k: len(v) if isinstance(v, list) else bool(v) for k, v in d.items()}, flush=True)
+    if os.environ.get("KUN_PROEVE"):
+        return
     saved("nyheder", lambda: news(ev))
 
 
