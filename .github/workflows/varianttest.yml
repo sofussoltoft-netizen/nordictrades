@@ -20,61 +20,16 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxH-${{ github.run_id }}
-          restore-keys: revxH-
+          key: revxD-${{ github.run_id }}
+          restore-keys: revxD-
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxI-${{ github.run_id }}
-          restore-keys: revxI-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxJ-${{ github.run_id }}
-          restore-keys: revxJ-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxK-${{ github.run_id }}
-          restore-keys: revxK-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxL-${{ github.run_id }}
-          restore-keys: revxL-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxN-${{ github.run_id }}
-          restore-keys: revxN-
+          key: revxM-${{ github.run_id }}
+          restore-keys: revxM-
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
           key: revxO-${{ github.run_id }}
           restore-keys: revxO-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxS-${{ github.run_id }}
-          restore-keys: revxS-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxT-${{ github.run_id }}
-          restore-keys: revxT-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxY-${{ github.run_id }}
-          restore-keys: revxY-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revx3-${{ github.run_id }}
-          restore-keys: revx3-
-      - run: python -W ignore -m bots.revx_fuld_hent
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: revxdata
-          key: revx7-${{ github.run_id }}
+      - run: python -W ignore -m bots.revx_snup_bbo4

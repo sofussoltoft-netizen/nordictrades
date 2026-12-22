@@ -321,8 +321,8 @@ def omsaetning(par, dag):
     return sum(float(x["volume"]) * float(x["close"]) for x in r if ms(fra) <= int(x["start"]) < ms(dag)) / HANDLET_I * (1.1 if par.endswith("EUR") else 1)
 
 
-def handler(par, dag, sider=40):
-    """Dagens handler. Er der flere end 4.000, bruges de seneste."""
+def handler(par, dag, sider=1000):
+    """Alle dagens handler."""
     q, ud = dict(symbol=par, start_date=ms(dag), end_date=ms(dag) + 86399_999, limit=100), []
     for _ in range(sider):
         r = revolut("/trades/all", **q)
