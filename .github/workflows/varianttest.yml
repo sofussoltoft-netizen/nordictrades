@@ -17,4 +17,14 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: MIN=40 python -W ignore -m bots.revx_to_live
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxN-${{ github.run_id }}
+          restore-keys: revxN-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxO-${{ github.run_id }}
+          restore-keys: revxO-
+      - run: python -W ignore -m bots.revx_snup4 && python -W ignore -m bots.revx_snup6
