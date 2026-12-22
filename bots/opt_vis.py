@@ -9,8 +9,8 @@ from .opt_salg import DD, E, UD, W
 U = os.environ.get("UNDER", "SPXW"); OMK = dict(normal=.22, hård=.40)
 z = np.load(f"revxdata/ops_{U}.npz"); d = z["d"]; G, KR, EM, M = (z[k].astype(float) for k in ("G", "KR", "EM", "M"))
 TR, VA = d < "2025-07", (d >= "2025-07") & (d < "2026")
-print("OV", U, "dage", len(d), "valg", TR.sum(), "tjek", VA.sum(), "| straddle kl. 9.31 i % af kursen: median %.2f" % (100 * np.nanmedian(EM[TR | VA, 0, 0] / EM[TR | VA, 0, 1])),
-      "| |luk-åbning| i % median %.2f, snit %.2f, snit straddle %.2f" % (100 * np.nanmedian(np.abs(M[:, 1] / M[:, 0] - 1)[TR | VA]), 100 * np.nanmean(np.abs(M[:, 1] / EM[:, 0, 4] - 1)[TR | VA]), 100 * np.nanmean((EM[:, 0, 0] / EM[:, 0, 1])[TR | VA])))
+print("OV", U, "dage", len(d), "valg", TR.sum(), "tjek", VA.sum(), "| straddle kl. 9.31 i %% af kursen: median %.2f" % (100 * np.nanmedian(EM[TR | VA, 0, 0] / EM[TR | VA, 0, 1])),
+      "| |luk-åbning| i %% median %.2f, snit %.2f, snit straddle %.2f" % (100 * np.nanmedian(np.abs(M[:, 1] / M[:, 0] - 1)[TR | VA]), 100 * np.nanmean(np.abs(M[:, 1] / EM[:, 0, 4] - 1)[TR | VA]), 100 * np.nanmean((EM[:, 0, 0] / EM[:, 0, 1])[TR | VA])))
 
 
 def afkast(slags, c, koeb=False):

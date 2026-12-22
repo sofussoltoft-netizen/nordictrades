@@ -20,9 +20,6 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxW-${{ github.run_id }}
-          restore-keys: revxW-
-      - run: UNDER=XSP TRIN=1 AF=SPY GANGE=1.003 HVER=12 python -m bots.opt_hent && python -m bots.opt_xsp
-        env:
-          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          key: revxX-${{ github.run_id }}
+          restore-keys: revxX-
+      - run: python -m bots.opt_vis
