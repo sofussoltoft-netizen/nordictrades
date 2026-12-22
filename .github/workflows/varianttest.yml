@@ -17,9 +17,9 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: MIN=80 PAR=FET/USD,SKY/USD,APT/USD,AVAX/EUR,SUI/USD,ALGO/EUR python -m bots.revx_bog
-      - uses: actions/cache/save@v4
-        if: always()
+      - uses: actions/cache/restore@v4
         with:
           path: revxdata
           key: revxdata-${{ github.run_id }}
+          restore-keys: revxdata-
+      - run: python -m bots.revx3
