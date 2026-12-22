@@ -22,4 +22,4 @@ jobs:
           path: revxdata
           key: revxX-${{ github.run_id }}
           restore-keys: revxX-
-      - run: python -m bots.opt_vis
+      - run: python -m bots.opt_sig
