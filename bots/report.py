@@ -41,7 +41,7 @@ def strategy_row(s, bots, control):
                 foer_gebyr=sum(b["foer_gebyr"] for b in mine) / n)
 
 
-def build(root, eq, tr, live, status, now, short=None):
+def build(root, eq, tr, live, status, now, extra=None):
     curve, tb = defaultdict(list), defaultdict(list)
     for r in eq:
         curve[r["bot"]].append([r["dag"], float(r["saldo"])])
@@ -77,7 +77,7 @@ def build(root, eq, tr, live, status, now, short=None):
     out = dict(opdateret=int(now), startkapital=C.START_CAPITAL, status=status, strategier=strategies,
                bots=list(bots.values()), kontrol=k if has_control else None, handler=recent, analyser=reports,
                historisk=json.loads(hist.read_text()) if hist.exists() else None,
-               varianttest=sweeps, short=short,
+               varianttest=sweeps, short=(extra or {}).get("short"), nasdaq=(extra or {}).get("nasdaq"),
                krav=dict(dage=MIN_DAYS, handler=MIN_TRADES, t=T_LIMIT))
     (root / "site").mkdir(exist_ok=True)
     (root / "site" / "data.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))

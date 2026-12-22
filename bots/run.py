@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import config as C, data, short
+from . import config as C, data, nasdaq, short
 from .engine import run_day
 from .report import build
 from .strategies import LIVE
@@ -123,11 +123,13 @@ def main(now=None):
             failed = True
             status[market] = dict(ok=False, tekst=f"Fejl: {e}")
             print("FEJL", market, repr(e), file=sys.stderr)
-    try:
-        extra = short.site_data(*short.update(DATA, now))
-    except Exception as e:
-        failed, extra = True, None
-        print("FEJL short", repr(e), file=sys.stderr)
+    extra = {}
+    for navn, f in (("short", lambda: short.site_data(*short.update(DATA, now))), ("nasdaq", lambda: nasdaq.site_data(nasdaq.update(DATA, now)))):
+        try:
+            extra[navn] = f()
+        except Exception as e:                      # et forsøg må ikke stoppe resten
+            failed = True
+            print("FEJL", navn, repr(e), file=sys.stderr)
     START.write_text(json.dumps(starts, indent=1) + "\n")
     build(ROOT, read(EQ), read(TR), live, status, now, extra)
     return failed

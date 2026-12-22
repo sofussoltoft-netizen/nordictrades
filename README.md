@@ -8,8 +8,10 @@ Ca. 90 daytrading-bots (godt 30 strategier × 3 varianter) handler på papir med
 - `analyser/ÅÅÅÅ-MM-DD.md`: ugentlige analyser, vises på siden.
 - `site/`: hjemmesiden.
 
-`bots/short.py` er et særskilt forsøg, der spiller på fald i aktier, som åbner mindst 50 % oppe. Reglen blev låst 22. december 2026.
-Det tæller ikke med i ranglisten. Søgekoden og tallene bag ligger på grenen `spor3-test`.
+To særskilte forsøg tæller ikke med i ranglisten. Begge regler blev låst 22. december 2026, og søgekoden ligger på grenen `spor3-test`.
+
+- `bots/nasdaq.py`: følger store bevægelser i Nasdaq-100 samme dag, med tre grader af gearing.
+- `bots/short.py`: spiller på fald i aktier, som åbner mindst 50 % oppe.
 
 GitHub Actions kører `python -m bots.run` op til hvert 15. minut, men GitHub springer ofte kørsler over. Aktiedata kræver secrets `ALPACA_KEY_ID` og `ALPACA_SECRET_KEY`.
 En dag regnes altid forfra ud fra de samme kurser, så en forsinket kørsel ændrer ikke resultatet.

@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import pytest
 
-from bots import config as C, data, report, run, short
+from bots import config as C, data, nasdaq, report, run, short
 from bots.engine import run_day
 from bots.strategies import ALL
 
@@ -230,3 +230,69 @@ def test_short_events_known_at_open():
     ev = short.find_events({"AAA": b}, {"AAA": b}, days[-1])
     assert ev["AAA"][0] == pytest.approx(.6)
     assert short.find_events({"AAA": b}, {"AAA": b}, days[-2]) == {}
+
+
+# ---------- Nasdaq-forsøget ----------
+
+def qqq_days(n=100, last=None):
+    """n rolige dage; den sidste kan være en bestemt dag."""
+    out, p = [], 500.
+    for k in range(n):
+        c = p * np.exp(np.cumsum(rng.normal(0, .0006, 78)))
+        o = np.r_[p, c[:-1]]
+        out.append((str(date(2026, 1, 1) + timedelta(days=k)), np.stack([o, np.maximum(o, c), np.minimum(o, c), c, np.full(78, 1e5)], 1)))
+        p = c[-1]
+    if last is not None:
+        c = p * np.linspace(1, 1 + last, 78)
+        o = np.r_[p, c[:-1]]
+        out[-1] = (out[-1][0], np.stack([o, np.maximum(o, c), np.minimum(o, c), c, np.full(78, 1e5)], 1))
+    return out
+
+
+@pytest.mark.parametrize("move,side", [(.03, "koeb"), (-.03, "short")])
+def test_nasdaq_follows_trend(move, side):
+    D = qqq_days(last=move)
+    d = nasdaq.dagens(D, len(D) - 1)
+    assert d["brutto"] > .01 and d[side] > .4 and d["koeb" if side == "short" else "short"] == 0
+    assert 1.9 < d["handlet"] <= 2.001 and d["dybest"] <= 0
+
+
+def test_nasdaq_quiet_day_is_flat():
+    D = qqq_days(last=0.)
+    d = nasdaq.dagens(D, len(D) - 1)
+    assert d["brutto"] == d["handlet"] == 0
+
+
+def test_nasdaq_no_lookahead():
+    D = qqq_days(last=.03)
+    a, pc = D[-1][1], D[-2][1][-1, 3]
+    noise = {n: np.linspace(.001, .006, 78) for n in nasdaq.DAGE}
+    full = nasdaq.stilling(a, pc, noise)
+    b = a.copy()
+    b[40:, :4] *= .5
+    assert (nasdaq.stilling(b, pc, noise)[:40] == full[:40]).all() and full[39] > 0
+
+
+def test_nasdaq_collect_bars_and_half_day():
+    cal = [dict(date="2026-11-25", open="09:30", close="16:00"), dict(date="2026-11-27", open="09:30", close="13:00")]
+    rows = []
+    for x in cal:
+        t0 = datetime.fromisoformat(x["date"] + "T09:00").replace(tzinfo=data.NY)
+        for k in range(100):                        # også kurser før åbning og efter luk
+            if k != 20:                             # en bar uden handel
+                rows.append(dict(t=datetime.fromtimestamp(t0.timestamp() + 300 * k, tz=data.NY).isoformat(), o=k, h=k, l=k, c=k, v=1))
+    D = nasdaq.saml(rows, cal)
+    assert [d for d, _ in D] == ["2026-11-25", "2026-11-27"]
+    assert D[0][1][0, 0] == 6 and D[0][1][-1, 3] == 83 and D[0][1][14, 3] == 19 and D[0][1][14, 4] == 0
+    assert (D[1][1][41:, 3] == 47).all() and D[1][1][42:, 4].sum() == 0
+    with pytest.raises(ValueError):
+        nasdaq.saml(rows[:60], cal)
+
+
+def test_nasdaq_accounts():
+    d = dict(dag="2026-12-23", aab=500, luk=510, udsving=.01, brutto=.01, handlet=2, dybest=0, koeb=.8, short=0)
+    acc = nasdaq.regnskaber([d, dict(d, dag="2026-12-24", brutto=-.01)])
+    r = .01 - 2 * nasdaq.OMK
+    assert acc["nasdaq-1"][0][1] == pytest.approx(C.START_CAPITAL * (1 + 4 * r)) and acc["nasdaq-3"][0][2] == 12
+    assert nasdaq.gearing(dict(udsving=.002), .12) == nasdaq.LOFT
+    assert nasdaq.site_data([d])["bots"][0]["plus"] == 1 and nasdaq.site_data([])["bots"][2]["saldo"] == C.START_CAPITAL
