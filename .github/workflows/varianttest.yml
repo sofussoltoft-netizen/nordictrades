@@ -67,4 +67,4 @@ jobs:
           path: revxdata
           key: revxY-${{ github.run_id }}
           restore-keys: revxY-
-      - run: python -W ignore -m bots.revx_grov
+      - run: GROV=.005 python -W ignore -m bots.revx_tabel
