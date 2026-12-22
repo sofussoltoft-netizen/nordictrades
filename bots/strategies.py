@@ -1,6 +1,7 @@
-"""30 strategier: 5 grundtyper x 6, halvt krypto og halvt aktier. 3 varianter af hver = 90 bots.
+"""5 grundtyper x 6 strategier, halvt krypto og halvt aktier, 3 varianter af hver. Dertil k-volumen2.
 
 Reglerne og tallene er valgt på forhånd ud fra kendte idéer, ikke tilpasset historiske data.
+Undtagelsen er k-volumen2, som er tilføjet efter varianttesten (bots/sweep.py), før forsøget gik i gang.
 En strategi får et Market og et variant-tal og giver:
   score (T,N): NaN = intet køb, ellers køb (højeste tal først)
   exit  (T,N): sælg nu
@@ -117,6 +118,12 @@ def k_vol(mk, k):
     r = ret(mk.c, 1)
     ok = (rv > k) & (r > 2 * std(r, 288))
     return dict(score=pick(ok, rv), exit=never(mk), stop=0.015, target=0.03, hold=120)
+
+
+@strategy("k-volumen2", "krypto", N, "Sjældent volumenchok", "Som Volumenchok, men kun ved helt ekstrem handel. Valgt, fordi den klarede sig bedst i varianttesten.",
+          [20, 30, 40], ["20x volumen", "30x volumen", "40x volumen"])
+def k_vol2(mk, k):
+    return k_vol(mk, k)
 
 
 @strategy("k-krak", "krypto", N, "Køb efter krak", "Køber første grønne bar efter et pludseligt fald inden for en time.",

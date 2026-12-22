@@ -43,12 +43,11 @@ def market(request, name):
 
 
 def test_plan():
-    assert len(ALL) == 30 and len({s["id"] for s in ALL}) == 30
+    assert len({s["id"] for s in ALL}) == len(ALL)
     assert all(len(s["variants"]) == len(s["labels"]) == 3 for s in ALL)
     for m in ("krypto", "aktier"):
-        assert sum(s["market"] == m for s in ALL) == 15
-    assert {k: sum(s["kind"] == k for s in ALL) for k in {s["kind"] for s in ALL}} == dict.fromkeys(
-        ["trend", "mean reversion", "breakout", "begivenhed", "relation"], 6)
+        assert {s["kind"] for s in ALL if s["market"] == m} == {
+            "trend", "mean reversion", "breakout", "begivenhed", "relation"}
 
 
 @pytest.mark.parametrize("s", ALL, ids=lambda s: s["id"])
@@ -127,7 +126,7 @@ def test_replay_is_repeatable(name, request):
     assert live and not run.process(name, mk.cut((a + b) // 2), start, {})[0]
     last = {}
     rows, trades, _ = run.process(name, mk, start, last)
-    assert len(rows) == 45 + (name == "aktier")
+    assert len(rows) == len(run.bots(name)) + (name == "aktier")
     assert run.process(name, mk, start, last)[0] == []
     # De handler, der var lukket midt på dagen, står uændret i dagens endelige liste.
     final = {(t["bot"], t["sym"], t["ind"], t["ud"], t["netto"]) for t in trades}
