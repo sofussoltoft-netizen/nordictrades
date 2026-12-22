@@ -17,9 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/restore@v4
-        with:
-          path: smaadata
-          key: smaadata-${{ github.run_id }}
-          restore-keys: smaadata-
-      - run: pip install -q scikit-learn && python -m bots.ml && python -m bots.ml store
+      - run: python -m bots.revx_prove
