@@ -52,4 +52,4 @@ jobs:
           path: revxdata
           key: revxO-${{ github.run_id }}
           restore-keys: revxO-
-      - run: python -W ignore -m bots.revx_snup7
+      - run: DAG=2026-12-19,2026-12-14,2026-12-17 python -W ignore -m bots.revx_dag
