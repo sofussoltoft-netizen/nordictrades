@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import pytest
 
-from bots import config as C, data, nasdaq, report, revolutx, run, short
+from bots import config as C, data, nasdaq, report, revolutx, revolutx_live, run, short
 from bots.engine import run_day
 from bots.strategies import ALL
 
@@ -430,3 +430,94 @@ def test_revolutx_accounts(tmp_path, monkeypatch):
     b = revolutx.site_data(rows)["bots"]
     assert b[0]["saldo"] == pytest.approx(145 * 1.01 ** 2, abs=1e-3) and b[9]["afkast"] == pytest.approx(.0201, abs=1e-5) and b[0]["plus"] == b[0]["dage"] == 2
     assert revolutx.site_data([])["bots"][3]["saldo"] == 725
+
+
+class Boers:
+    """Et opdigtet marked med eget ur. AAA stiger 1 % på Binance efter 200 sekunder, men salgsbuddet på Revolut X bliver liggende i `glemt` sekunder."""
+
+    def __init__(self, monkeypatch, glemt=8, koeb=()):
+        self.nu, self.glemt, self.koeb = 1.8e9, glemt, koeb
+        self.start = self.nu
+        for navn in ("bud", "bog", "koeb_siden"):
+            monkeypatch.setattr(revolutx_live, navn, getattr(self, navn))
+        monkeypatch.setattr(revolutx_live, "time", self)
+        monkeypatch.setattr(revolutx_live, "VARM", 150)
+        monkeypatch.setattr(revolutx_live, "STOP", 5)
+
+    def time(self):
+        return self.nu
+
+    @property
+    def seneste(self):
+        return self.nu, dict.fromkeys(revolutx_live.STORE, 100.) | {"AAA": 101. if self.nu > self.start + 200 else 100.}
+
+    def aaa(self):
+        return (100.8, 101.2) if self.nu > self.start + 200 + self.glemt else (99.8, 100.2)
+
+    def bud(self):
+        self.nu += 1
+        return self.nu, {f"{c}/{v}": (99.99, 100.01) for c in revolutx_live.STORE for v in ("USD", "EUR")} | {"AAA/USD": self.aaa()}
+
+    def bog(self, par):
+        self.nu += 1
+        return [(self.aaa()[1], 10.), (110., 5.)]
+
+    def koeb_siden(self, ms):
+        self.nu += 1
+        return [(self.start + t, p, kurs, 10.) for t, p, kurs in self.koeb if ms / 1000 < self.start + t <= self.nu]
+
+    def koer(self, *konti, minutter=5):
+        return revolutx_live.koer(["AAA/USD"], np.array([.01]), konti, minutter, self)
+
+
+def test_live_buys_the_forgotten_ask(monkeypatch):
+    k = revolutx_live.Konto("a", 145.)
+    _, set_, naaet = Boers(monkeypatch, koeb=[(230, "AAA/USD", 101.1), (240, "BBB/USD", 999.), (250, "AAA/USD", 101.5)]).koer(k)
+    # Købt til 100,2 med gebyr. Til salg 0,16 % over 101, rundet op til 101,17. Køb til 101,1 rammer ikke, køb til 101,5 gør.
+    v = 145 / 4
+    assert set_ >= naaet == 1 and len(k.handler) == 1 and k.handler[0]["maade"] == "fast" and not k.ejer
+    assert k.penge == pytest.approx(145 - v * 1.0009 + v / 100.2 * 101.17) and k.handler[0]["resultat"] == pytest.approx(101.17 / 100.2 / 1.0009 - 1, abs=1e-6)
+
+
+def test_live_does_not_get_a_bid_that_moved(monkeypatch):
+    # Buddet når at flytte sig, inden ordren er fremme. En langsom konto skal se det i et billede mere.
+    a, b = revolutx_live.Konto("a", 145.), revolutx_live.Konto("b", 145., langsom=True)
+    assert Boers(monkeypatch, glemt=2).koer(a, b)[2] == 0 and a.penge == b.penge == 145
+    a, b = revolutx_live.Konto("a", 145.), revolutx_live.Konto("b", 145., langsom=True)
+    Boers(monkeypatch, glemt=3).koer(a, b)
+    assert len(a.handler) == 1 and b.penge == 145
+
+
+def test_live_sells_everything_at_the_end(monkeypatch):
+    k = revolutx_live.Konto("a", 725., gebyr=.0009, dyrere=.0005)
+    Boers(monkeypatch).koer(k)
+    v = 725 / 4
+    assert not k.ejer and k.handler[0]["maade"] == "tid" and k.penge == pytest.approx(725 - v * 1.0009 + v / 100.2 / 1.0005 * 100.8 * (1 - revolutx.TAKER))
+
+
+def test_live_waits_for_fresh_prices(monkeypatch):
+    b, k = Boers(monkeypatch), revolutx_live.Konto("a", 145.)
+    monkeypatch.setattr(Boers, "seneste", property(lambda self: (self.nu - 10, {})))
+    assert b.koer(k)[1] == 0 and k.penge == 145
+
+
+def test_live_accounts(tmp_path, monkeypatch):
+    monkeypatch.setattr(revolutx_live, "vaelg", lambda dag: (["AAA/USD"], np.array([.01])))
+    monkeypatch.setattr(revolutx_live, "Binance", lambda moenter: type("T", (), dict(start=lambda self: None))())
+    kaldt = []
+
+    def koer(par, trin, konti, minutter, kurser):
+        kaldt.append(konti[0].start)
+        for k in konti:
+            k.penge *= 1.01
+            k.handler.append(dict(konto=k.navn, j=0, koebt=100, koebskurs=1.23456789, beloeb=36., solgt=700, salgskurs=1.25, resultat=.01, maade="fast"))
+        return 3600., 7, 6
+    monkeypatch.setattr(revolutx_live, "koer", koer)
+    # før start; første gang; det ekstra forsøg lige efter; anden gang; højst to gange i døgnet; efter slut
+    for nu, i_alt in (("2026-12-22T15:20", 0), ("2026-12-23T05:20", 1), ("2026-12-23T10:41", 1), ("2026-12-23T12:20", 2), ("2026-12-23T19:20", 2), ("2027-01-07T05:20", 2)):
+        revolutx_live.main(60, tmp_path, datetime.fromisoformat(nu + "+00:00"))
+        assert len(kaldt) == i_alt
+    assert kaldt == [145., 146.45]
+    d = revolutx_live.site_data(*revolutx_live.laes(tmp_path))
+    assert d["gange"] == 2 and d["timer"] == 2 and (d["set"], d["naaet"]) == (14, 12) and d["konti"][0]["afkast"] == pytest.approx(.0201, abs=1e-5) and d["konti"][3]["handler"] == 2 and len(d["handler"]) == 2
+    assert revolutx_live.site_data([], [])["konti"][2]["saldo"] == 725.

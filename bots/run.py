@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import config as C, data, nasdaq, revolutx, short
+from . import config as C, data, nasdaq, revolutx, revolutx_live, short
 from .engine import run_day
 from .report import build
 from .strategies import LIVE
@@ -125,7 +125,7 @@ def main(now=None):
             print("FEJL", market, repr(e), file=sys.stderr)
     extra = {}
     for navn, f in (("short", lambda: short.site_data(*short.update(DATA, now))), ("nasdaq", lambda: nasdaq.site_data(nasdaq.update(DATA, now))),
-                    ("revolutx", lambda: revolutx.site_data(revolutx.laes(DATA)))):      # regnes i sin egen daglige kørsel
+                    ("revolutx", lambda: revolutx.site_data(revolutx.laes(DATA))), ("live", lambda: revolutx_live.site_data(*revolutx_live.laes(DATA)))):      # de to regnes i deres egne kørsler
         try:
             extra[navn] = f()
         except Exception as e:                      # et forsøg må ikke stoppe resten

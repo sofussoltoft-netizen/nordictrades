@@ -12,6 +12,7 @@ concurrency:
   group: revolutx
 
 permissions:
+  actions: write
   contents: write
 
 jobs:
@@ -36,4 +37,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -qm "Revolut X $(date -u +%F)"
             git pull -q --rebase && git push -q
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/bots.yml/dispatches" -f ref=main     # opdater hjemmesiden
           fi
+        env:
+          GH_TOKEN: ${{ github.token }}

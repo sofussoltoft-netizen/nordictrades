@@ -1,0 +1,50 @@
+name: Revolut X live
+
+# Prøver glemte salgsbud live på de rigtige bud i godt fem timer. Botten siger selv nej, hvis den har kørt to gange det døgn, eller forsøget er slut. Kræver ingen nøgler.
+on:
+  schedule:
+    - cron: "20 5 * * *"
+    - cron: "20 7 * * *"     # ekstra forsøg, fordi GitHub ofte springer planlagte kørsler over
+    - cron: "20 15 * * *"
+    - cron: "20 16 * * *"
+  workflow_dispatch:
+    inputs:
+      minutter:
+        description: Hvor længe
+        default: "320"
+
+concurrency:
+  group: revolutx-live
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -q -r requirements.txt
+      - run: python -m bots.revolutx_live "$MINUTTER"
+        env:
+          MINUTTER: ${{ inputs.minutter || '320' }}
+      - name: Gem handlerne
+        if: always()
+        run: |
+          git add data
+          if ! git diff --cached --quiet; then
+            git config user.name "nordictrades-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qm "Revolut X live $(date -u +%F)"
+            git pull -q --rebase && git push -q
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/bots.yml/dispatches" -f ref=main     # opdater hjemmesiden
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
