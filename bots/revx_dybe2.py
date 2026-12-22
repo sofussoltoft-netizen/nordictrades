@@ -77,12 +77,12 @@ def dybe2(t2, w2, p2, q2, s2, t3, w3, p3, q3, med, maa, M, H, bs, kt, K, N, d, c
             else:
                 h = H[j, (g - latb) // 10]; ib -= bundet[j]; ny_ = bundet[j] <= 0; bundet[j] = bud[j] = 0.
                 if valgt[j] and h > 0 and nu < rx.S - 3600:
-                    b = M[j, g - latb] * (1 - max(d, c * h)); b = np.floor(b / kt[j] + 1e-9) * kt[j] if kt[j] > 0 else b; v = min(penge - ib, stk - brugt[j])
+                    b = M[j, g - latb] * (1 - max(d, c * h)); b = np.floor(b / kt[j] + 1e-9) * kt[j] if kt[j] > 0 else b; v = min((penge - ib) / (1 + maker), stk - brugt[j])
                     if v > .2 * stk and b > 0: bundet[j] = v; bud[j] = b; V[5] += ny_
         for j in range(P):                                                            # kursen er faldet under vores bud: andre tager det altid
             if bundet[j] > 0 and bud[j] > M[j, g] * (1 + bs[j] / 2 + .0011):
                 if ejer[j] <= 0: siden[j] = g
-                v = bundet[j]; ejer[j] += v / bud[j]; brugt[j] += v; penge -= v; res[j] -= v; bundet[j] = 0.; vent[j] = g + latb; n += 1; V[6] += 1; V[7] += v * (1 - M[j, g] / bud[j])
+                v = bundet[j]; ejer[j] += v / bud[j]; brugt[j] += v; penge -= v * (1 + maker); res[j] -= v * (1 + maker); bundet[j] = 0.; vent[j] = g + latb; n += 1; V[6] += 1; V[7] += v * (1 - M[j, g] / bud[j])
         while k < len(t2) and t2[k] * 10 < g + 1:
             j = w2[k]
             if s2[k] > 0 and ejer[j] > 0 and salg[j] > 0 and p2[k] > salg[j] * (1 + 2e-5):
@@ -96,7 +96,7 @@ def dybe2(t2, w2, p2, q2, s2, t3, w3, p3, q3, med, maa, M, H, bs, kt, K, N, d, c
                 if bundet[j] > 0 and p3[l] < bud[j] * (1 - 2e-5):
                     v = min(bundet[j], q3[l] * bud[j])
                     if ejer[j] <= 0: siden[j] = g
-                    ejer[j] += v / bud[j]; brugt[j] += v; penge -= v; res[j] -= v; bundet[j] -= v; n += 1; V[3] += v; V[8] += v * (M[j, min(g + 600, slut)] / bud[j] - 1); vent[j] = g + latb
+                    ejer[j] += v / bud[j]; brugt[j] += v; penge -= v * (1 + maker); res[j] -= v * (1 + maker); bundet[j] -= v; n += 1; V[3] += v; V[8] += v * (M[j, min(g + 600, slut)] / bud[j] - 1); vent[j] = g + latb
                     if bundet[j] < .02: bundet[j] = 0.
                 elif ejer[j] > 0 and y < 1 and g - siden[j] >= lat and p3[l] > max(M[j, g - lat - 1], M[j, g - lat - 10]) * (1 + y):
                     v = min(ejer[j], q3[l]); ejer[j] -= v; e = v * p3[l] * (1 - glid) * (1 - taker); V[1] += v * p3[l]; penge += e; res[j] += e
@@ -117,7 +117,7 @@ def en(a):
         for k in range(3 if andre else 1): gg = np.random.default_rng(fr * 10 + k); D.append((X[gg.random(len(X)) >= andre], gg.random(len(q)) >= andre))
         for navn, e in udg.items():
             e = {**GRUND, **e}
-            for K in (145., 725.) if navn in ("grund", "N 20 aktive") else (145.,):
+            for K in (145., 725.) if navn in ("grund", "N 20 aktive") or os.environ.get("KUN") else (145.,):
                 w = [dybe2(*kol(a), a[:, 3].copy(), *kol(q), b, maa[e["par"]], M, sp, bs, kt, K, e["N"], e["d"], e["c"], e["hl"], e["c2"], e["T"], e["y"], lat + e["ekstra"], lat, maker, glid) for a, b in D]
                 bm = defaultdict(float)
                 for j, v in enumerate(np.mean([z[3] for z in w], 0) / K): bm[moent[j]] += 100 * v
