@@ -10,7 +10,7 @@ LAAST = bool(os.environ.get("LAAST"))
 KOL = ("dag", "nr", "aab", "hoej", "lav", "luk", "pc", "atr", "oms", "kurs", "r1", "r5", "r20", "trend", "gap", "lavi")
 
 
-def load():
+def load(minoms=2e5, minkurs=1.):
     ud, navne = [], []
     for mappe, fra, til in (("smaadata/gl", date(2016, 1, 1), date(2020, 12, 31)), ("smaadata", date(2021, 1, 1), date(2026, 12, 18) if LAAST else date(2023, 12, 31))):
         adj, raa = (pickle.load(open(f"{mappe}/{n}.pkl", "rb")) for n in ("dag_split", "dag_raa"))
@@ -35,7 +35,7 @@ def load():
             cc = np.r_[0, np.cumsum(C)]
             m = np.minimum(i, 50)
             ma = (cc[i] - cc[i - m]) / m
-            ok = (r[i, 1] >= 1) & (oms >= 2e5) & (a[i, 0] - a[i - 1, 0] <= 6) & (O[i] > 0) & (L[i] > 0) & (atr > .003) & (pc[i] > 0)
+            ok = (r[i, 1] >= minkurs) & (oms >= minoms) & (a[i, 0] - a[i - 1, 0] <= 6) & (O[i] > 0) & (L[i] > 0) & (atr > .003) & (pc[i] > 0)
             i, atr, oms, ma = i[ok], atr[ok], oms[ok], ma[ok]
             if not len(i):
                 continue
