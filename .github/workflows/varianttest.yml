@@ -9,7 +9,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -17,19 +17,9 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/restore@v4
+      - run: DEL=1/2 DAGE=2026-09-04,2026-09-05,2026-09-18,2026-09-21,2026-10-02,2026-10-03,2026-10-05,2026-10-07,2026-10-08,2026-10-12,2026-10-13,2026-10-17,2026-10-19,2026-10-25,2026-10-27,2026-10-28,2026-11-05,2026-11-07,2026-11-08,2026-11-11,2026-11-16,2026-11-19,2026-11-25,2026-11-28 python -W ignore -m bots.revx_flere_hent
+      - uses: actions/cache/save@v4
+        if: always()
         with:
           path: revxdata
-          key: revxD-${{ github.run_id }}
-          restore-keys: revxD-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxM-${{ github.run_id }}
-          restore-keys: revxM-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxO-${{ github.run_id }}
-          restore-keys: revxO-
-      - run: python -W ignore -m bots.revx_snup_bbo4
+          key: revx2-${{ github.run_id }}
