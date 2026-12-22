@@ -20,11 +20,6 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxF-${{ github.run_id }}
-          restore-keys: revxF-
-      - run: HENT=1 DAGE=2026-07-07,2026-07-22,2026-08-05,2026-08-21,2026-09-03,2026-09-17 python -m bots.revx_ms
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: revxdata
-          key: revxK-${{ github.run_id }}
+          key: revxD-${{ github.run_id }}
+          restore-keys: revxD-
+      - run: python -m bots.revx_bbo_an
