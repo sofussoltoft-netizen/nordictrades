@@ -50,7 +50,7 @@ GLEMT, OVER, GLEMT_LEVETID = .003, .8, 7200           # så langt under Binance 
 FORSINKET, TOLERANCE = 3, .0003                       # tiendedele sekund; så meget må et bud ligge forkert, før det flyttes
 TAKER, MAKER, UDNYT = .0009, 0., .0011                # Revolut X' gebyrer, og hvor skævt et bud skal ligge, før andre kan tjene på det
 S, TRIN = 86400, 864000                               # sekunder og tiendedele sekund på et døgn
-REVOLUT = "https://revx.revolut.com/api/1.0/public"
+REVOLUT = "https://revx.revolut.com/api"
 BINANCE = "https://data.binance.vision/data/spot/daily/aggTrades"
 DATA = Path(__file__).resolve().parent.parent / "data"
 KOL = ["dag", "konto", "saldo", "afkast", "handler", "omsat", "udnyttet"]
@@ -291,13 +291,13 @@ def regn(dag, H, B, kurstrin, saldi):
 _naeste = [0.]
 
 
-def revolut(sti, **q):
+def revolut(sti, version="1.0", **q):
     """Åbne data uden nøgle, højst ét kald i sekundet."""
     for forsoeg in range(8):
         time.sleep(max(0, _naeste[0] - time.time()))
         _naeste[0] = time.time() + 1.02
         try:
-            with urllib.request.urlopen(urllib.request.Request(f"{REVOLUT}{sti}?{urllib.parse.urlencode(dict(q, region='EEA'))}", headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}), timeout=30) as r:
+            with urllib.request.urlopen(urllib.request.Request(f"{REVOLUT}/{version}/public{sti}?{urllib.parse.urlencode(dict(q, region='EEA'))}", headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"}), timeout=30) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
             if e.code != 429 and e.code < 500:
