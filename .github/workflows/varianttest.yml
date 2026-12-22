@@ -17,7 +17,12 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: python -m bots.opt_prove
+      - run: UNDER=SPXW TRIN=5 AF=SPY GANGE=10.03 python -m bots.opt_hent
         env:
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: revxdata
+          key: revxW-${{ github.run_id }}
