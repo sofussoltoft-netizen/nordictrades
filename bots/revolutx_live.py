@@ -15,14 +15,14 @@ import time
 import urllib.parse
 import urllib.request
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
 from . import revolutx as rx
 
 START, SLUT = "2026-12-23", "2027-01-06"
-GANGE = 2                                             # højst så mange gange pr. døgn
+GANGE, MELLEMRUM = 2, 6.5                             # højst så mange gange pr. døgn, og mindst så mange timer fra start til start
 KONTI = {"live-1": (145., 0., 0., 0., False), "live-2": (145., .8, .0009, .0005, True),              # startkapital i USD; andel af vores salg, andre tager; gebyr på faste bud;
          "live-3": (725., 0., 0., 0., False), "live-4": (725., .8, .0009, .0005, True)}              # så meget dyrere køber vi; et billede (ca. et sekund) langsommere
 STORE = ("BTC", "ETH", "SOL", "XRP")                  # viser, hvad USDT er værd i dollar og euro
@@ -240,11 +240,11 @@ def laes(data=rx.DATA):
     return ud
 
 
-def main(minutter=320., data=rx.DATA):
+def main(minutter=320., data=rx.DATA, nu=None):
     gange, _ = laes(data)
-    nu = datetime.now(timezone.utc)
-    dag = str(nu.date())
-    if not START <= dag <= SLUT or len({r["start"] for r in gange if r["start"][:10] == dag}) >= GANGE:
+    nu = nu or datetime.now(timezone.utc)
+    dag, starter = str(nu.date()), sorted({r["start"] for r in gange})
+    if not START <= dag <= SLUT or sum(s[:10] == dag for s in starter) >= GANGE or starter and nu - datetime.fromisoformat(starter[-1]) < timedelta(hours=MELLEMRUM):
         print("revolutx_live: kører ikke nu")
         return
     saldi = {k: v[0] for k, v in KONTI.items()} | {r["konto"]: float(r["saldo"]) for r in gange}
