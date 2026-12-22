@@ -22,4 +22,4 @@ jobs:
           path: revxdata
           key: revxB-${{ github.run_id }}
           restore-keys: revxB-
-      - run: FASE=tjek REGEL='L=1,hmin=.001,c1=.9,dmin=.0025,kv=1.,c2=.7,T=14400,andel=.25' python -m bots.revx9
+      - run: FASE=tjek python -m bots.revx9 | grep -E 'VALGT|KONTO tjek|snit af alle|efter kv|efter L '
