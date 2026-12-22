@@ -327,7 +327,7 @@ def koer(par, trin, konti, minutter, kurser, vilde=None, dybe=None):
             kendt = np.where(np.isfinite(bid), bid, kendt)
             n += 1
             for k in konti:
-                k.flyt(t, M, h, kendt, trin, luk=t % 86400 > 86340)
+                k.flyt(t, M, h, kendt, trin, luk=t % 86400 > 1e9)
                 for j, kurs, salgsbud in k.venter:                                                  # den langsomme konto får kun det, der stadig ligger der nu
                     if ask[j] <= kurs * (1 + 1e-6):
                         k.koeb(j, t, salgsbud)
@@ -346,7 +346,7 @@ def koer(par, trin, konti, minutter, kurser, vilde=None, dybe=None):
                     elif k.koebsbud < 1:
                         k.saelg(j, time.time(), koebsbud)
             foer_hoejt = hoejt
-            if start + VARM < t < slut - STOP and t % 86400 < 82800:
+            if start + VARM < t < slut - STOP and t % 86400 < 1e9:
                 klar = {v: glemt[v] & foer[v] for v in mindst}
                 for j in sorted(np.flatnonzero(np.any([*klar.values()], 0)), key=lambda j: ask[j] / M[j])[:4]:
                     koebere = [k for k in konti if klar[k.vild][j] and ask[j] * (1 + k.mindst) < M[j]]
@@ -365,7 +365,7 @@ def koer(par, trin, konti, minutter, kurser, vilde=None, dybe=None):
             foer = glemt
             if dybe:
                 dybe.nyt(t, M, maa[True] & (h > 0))
-                aabent = start + VARM < t < slut - STOP and t % 86400 < 82800
+                aabent = start + VARM < t < slut - STOP and t % 86400 < 1e9
                 for k in konti:
                     k.byd(t, dybe.M[-2 if k.langsom and len(dybe.M) > 1 else -1][1], trin, dybe.valgt if aabent else [])
             if n % 10 == 0:

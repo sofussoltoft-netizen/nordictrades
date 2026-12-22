@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import revolutx_live4 as lv, revolutx_ny4 as rx
 
-lv.START, lv.VARM, lv.STOP = "2026-01-01", 240, 60; rx.DYBT, rx.DYBE_BUD = float(os.environ.get("DYBT", .003)), int(os.environ.get("BUD", 10))
+lv.START, lv.VARM, lv.STOP, lv.HUSK = "2026-01-01", 150, 30, 1800; rx.DYBT, rx.DYBE_BUD = float(os.environ.get("DYBT", .003)), int(os.environ.get("BUD", 10))
 ud = Path("/tmp/live"); ud.mkdir(exist_ok=True); tael = {}; t0 = time.time(); byd, ramt, nyt = lv.Dyb.byd, lv.Dyb.ramt, lv.DybeSalg.nyt; hist = []
 
 
