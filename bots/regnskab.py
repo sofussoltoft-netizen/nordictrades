@@ -119,6 +119,11 @@ EXITS = [(.05, .1), (.05, 9.), (.1, .3), (.1, 9.)]
 SLOTS = [1, 3]
 
 
+def maanedsafkast(me, ms):
+    """Gennemsnitligt afkast pr. måned (geometrisk). Måneder uden handler tæller som 0."""
+    return float(np.expm1(np.mean([np.log(max(1e-3, 1 + me.get(m, 0))) for m in ms])))
+
+
 def run(day_trades, slots, mult):
     """day_trades: {dag: [(bar, rang, pris, omsætning, brutto)]}. Månedligt afkast, pengene nulstilles hver måned."""
     me, eq, cur, rs = {}, CAP, None, []
