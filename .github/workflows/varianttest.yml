@@ -15,16 +15,16 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install -q numpy numba
+      - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxB-${{ github.run_id }}
-          restore-keys: revxB-
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
           key: revxC-${{ github.run_id }}
           restore-keys: revxC-
-      - run: FASE=tjek python -m bots.revx9 | grep -E 'VALGT|KONTO tjek|snit af alle' && FASE=laast python -m bots.revx9
+      - run: HENT=1 DAGE=2026-10-06,2026-10-21,2026-11-02,2026-11-27,2026-12-03,2026-12-13,2026-09-10,2026-09-25 python -m bots.revx_ms
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: revxdata
+          key: revxH-${{ github.run_id }}
