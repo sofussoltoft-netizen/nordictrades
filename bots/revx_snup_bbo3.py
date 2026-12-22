@@ -4,6 +4,7 @@ B) De tre låste regler som rigtig konto på de rigtige bud (også dem, ingen k�
 import glob
 import json
 import os
+import pickle
 import time
 import urllib.request
 import warnings
@@ -61,10 +62,13 @@ def main():
         if len(tid) < 1500: continue
         timer = (tid[-1] - tid[600]) / 3600; paa = np.isfinite(M[-1]); T = [H[p][H[p][:, 3] > 0][:, :3] if p in H else np.zeros((0, 3)) for p in par]; P = len(par)
         dag = str(datetime.fromtimestamp(tid[0], timezone.utc).date()); oms = np.zeros(P)
-        for j in np.flatnonzero(paa):
-            try: oms[j] = rx.omsaetning(par[j], dag)
-            except Exception as e: print("B3 ingen omsætning", par[j], repr(e)[:80])
-        rang = np.argsort(np.argsort(-oms)); top = paa & (rang < 56); moent = [p.split("/")[0] for p in par]; ms = sorted({m for m, a in zip(moent, paa) if a})
+        kendt = f"{MAPPE}/2026-12-21.pkl"                                                              # gårsdagens 56 mest handlede par, hvis de ligger i cachen; ellers spørges Revolut X om omsætningen
+        if os.path.exists(kendt): oms = np.isin(par, list(pickle.load(open(kendt, "rb")))).astype(float)
+        else:
+            for j in np.flatnonzero(paa):
+                try: oms[j] = rx.omsaetning(par[j], dag)
+                except Exception as e: print("B3 ingen omsætning", par[j], repr(e)[:80])
+        rang = np.argsort(np.argsort(-oms)); top = paa & (oms > 0) if os.path.exists(kendt) else paa & (rang < 56); moent = [p.split("/")[0] for p in par]; ms = sorted({m for m, a in zip(moent, paa) if a})
         with ThreadPoolExecutor(8) as ex: S = dict(zip(ms, ex.map(lambda m: sving(m, tid[0], tid[-1]), ms)))
         mi = np.clip(((tid - tid[0]) // 60).astype(int) - 1, 0, None); SV = np.array([S[m][np.minimum(mi, len(S[m]) - 1)] if a else np.zeros(len(tid)) for m, a in zip(moent, paa)]).T; vild = SV >= .15
         grund = (np.abs(skaev) < .01) & (h > .0003) & (h < .04) & (ask > bid); print("B3", os.path.basename(fil), datetime.fromtimestamp(tid[600], timezone.utc).strftime("%d/%m %H:%M"), "%d billeder, %.1f timer, %d par, heraf vilde på et tidspunkt %d (uden for de 56: %d): %s" % (len(tid), timer, paa.sum(), (vild.any(0) & paa).sum(), (vild.any(0) & paa & ~top).sum(), " ".join(p for p, v in zip(par, vild.any(0) & paa) if v)), flush=True)
