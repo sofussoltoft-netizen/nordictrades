@@ -17,9 +17,9 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: DAGE=2026-12-09,2026-12-11,2026-12-14,2026-12-16,2026-12-18,2026-12-21 python -m bots.revolutx_prove
-      - uses: actions/cache/save@v4
-        if: always()
+      - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxO-${{ github.run_id }}
+          key: revxD-${{ github.run_id }}
+          restore-keys: revxD-
+      - run: python -m bots.revx_snup_bbo2 2>&1 | grep -v 'Warning\|nanmedian\|^  '
