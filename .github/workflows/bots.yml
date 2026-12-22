@@ -50,11 +50,20 @@ jobs:
             git commit -qm "Resultater $(date -u +%F)"
             git pull -q --rebase && git push -q
           fi
+      - name: Er hjemmesiden slået til?
+        id: site
+        run: echo "on=$(gh api repos/$GITHUB_REPOSITORY --jq .has_pages)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v5
+        if: steps.site.outputs.on == 'true'
         with:
           path: site
       - uses: actions/deploy-pages@v5
+        if: steps.site.outputs.on == 'true'
         id: pages
-      - name: Meld fejl
+      - name: Meld fejl (kun mellem 12 og 13 UTC, så der ikke kommer en mail hvert kvarter)
         if: steps.bots.outcome == 'failure'
-        run: echo "Mindst ét marked fejlede, se loggen ovenfor" && exit 1
+        run: |
+          echo "Mindst ét marked fejlede, se loggen ovenfor. Manglende dage hentes ved næste kørsel."
+          test "$(date -u +%H)" != 12

@@ -79,12 +79,34 @@ def fetch_crypto(first_day, now):
 
 
 def alpaca_headers():
-    k, s = os.environ.get("ALPACA_KEY_ID"), os.environ.get("ALPACA_SECRET_KEY")
+    k, s = (os.environ.get(x, "").strip() for x in ("ALPACA_KEY_ID", "ALPACA_SECRET_KEY"))
     return {"APCA-API-KEY-ID": k, "APCA-API-SECRET-KEY": s} if k and s else None
+
+
+def check_alpaca(hd):
+    """Forklarer, hvad der er galt med nøglerne, uden at skrive noget af dem i loggen."""
+    url = "https://paper-api.alpaca.markets/v2/clock"
+    try:
+        get(url, hd)
+        return
+    except RuntimeError as e:
+        if "401" not in str(e) and "403" not in str(e):
+            raise
+    k, s = hd["APCA-API-KEY-ID"], hd["APCA-API-SECRET-KEY"]
+    if s[:2] == "PK" and len(s) < len(k):
+        why = "de to nøgler er byttet om"
+    elif k[:2] == "AK":
+        why = "det er nøgler til en rigtig konto, ikke papirkontoen"
+    elif k[:2] != "PK":
+        why = "ALPACA_KEY_ID ligner ikke en papirnøgle (de begynder med PK)"
+    else:
+        why = "Alpaca kender ikke parret, så lav et nyt sæt"
+    raise RuntimeError("Alpaca afviser nøglerne: " + why)
 
 
 def fetch_stocks(first_day, now):
     hd = alpaca_headers()
+    check_alpaca(hd)
     end = (int(now) - 16 * 60) // BAR * BAR
     last_day = datetime.fromtimestamp(end, NY).date()
     cal = get(f"https://paper-api.alpaca.markets/v2/calendar?start={first_day}&end={last_day}", hd)
