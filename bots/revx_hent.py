@@ -10,6 +10,8 @@ import numpy as np
 from .revx import get
 from .revx2 import STABIL, binance
 
+STORE = {"BTC", "ETH", "SOL", "XRP"}                 # for smalt spread til, at et fast bud kan tjene noget
+
 DAGE = os.environ["DAGE"].split(",")
 FRA, TIL, SIDER = int(os.environ.get("FRA", 0)), int(os.environ.get("TIL", 60)), int(os.environ.get("SIDER", 25))
 ms = lambda d: int(datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp() * 1000)
@@ -20,8 +22,8 @@ def omsaetning():
     f = "revxdata/dagsoms.pkl"
     if os.path.exists(f):
         return pickle.load(open(f, "rb"))
-    P = [k for k, v in get("/1.0/public/configuration/pairs", region="EEA").items()] if False else list(get("/1.0/public/configuration/pairs", region="EEA"))
-    P = [p for p in P if "/" in p and p.split("/")[0] not in STABIL and p.split("/")[1] in ("USD", "EUR")]
+    P = list(get("/1.0/public/configuration/pairs", region="EEA"))
+    P = [p for p in P if "/" in p and p.split("/")[0] not in STABIL | STORE and p.split("/")[1] in ("USD", "EUR")]
     ud, fejl = {}, 0
     for i, p in enumerate(P):
         try:
