@@ -99,8 +99,18 @@ def check_alpaca(hd):
         why = "det er nøgler til en rigtig konto, ikke papirkontoen"
     elif k[:2] != "PK":
         why = "ALPACA_KEY_ID ligner ikke en papirnøgle (de begynder med PK)"
+    elif s == k:
+        why = "den samme kode ligger i begge felter"
+    elif any(ch.isspace() or ch in "\"'=:" for ch in k + s):
+        why = "der er kommet ekstra tegn med (mellemrum, citationstegn eller lignende)"
+    elif len(s) < 40:
+        why = "ALPACA_SECRET_KEY er for kort, så den er ikke kopieret helt med"
     else:
-        why = "Alpaca kender ikke parret, så lav et nyt sæt"
+        try:
+            get("https://data.alpaca.markets/v2/stocks/bars/latest?symbols=SPY&feed=iex", hd)
+            why = "de virker til kurser, men ikke til papirkontoen"
+        except RuntimeError:
+            why = "Alpaca kender ikke parret, så de to koder hører ikke sammen eller er slettet"
     raise RuntimeError("Alpaca afviser nøglerne: " + why)
 
 
