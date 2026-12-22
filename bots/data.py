@@ -5,6 +5,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -17,15 +18,15 @@ BAR = C.BAR_MIN * 60
 
 
 def get(url, headers=None):
-    for i in range(4):
+    for i in range(6):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=30) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503, 504) or i == 3:
+            if e.code not in (429, 500, 502, 503, 504) or i == 5:
                 raise RuntimeError(f"HTTP {e.code} fra {urllib.parse.urlsplit(url).netloc}") from None
         except (urllib.error.URLError, TimeoutError):
-            if i == 3:
+            if i == 5:
                 raise
         time.sleep(3 * 2 ** i)
 
@@ -114,16 +115,9 @@ def check_alpaca(hd):
     raise RuntimeError("Alpaca afviser nøglerne: " + why)
 
 
-def fetch_stocks(first_day, now):
-    hd = alpaca_headers()
-    check_alpaca(hd)
-    end = (int(now) - 16 * 60) // BAR * BAR
-    last_day = datetime.fromtimestamp(end, NY).date()
-    cal = get(f"https://paper-api.alpaca.markets/v2/calendar?start={first_day}&end={last_day}", hd)
-    syms = C.STOCKS + C.INDEX
+def alpaca_bars(syms, t0, end, hd):
     bars, token = {s: {} for s in syms}, None
     iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    t0 = int(datetime(first_day.year, first_day.month, first_day.day, tzinfo=NY).timestamp())
     while True:
         q = dict(symbols=",".join(syms), timeframe="5Min", start=iso(t0), end=iso(end - 1), limit=10000,
                  adjustment="split", feed="sip")
@@ -136,7 +130,24 @@ def fetch_stocks(first_day, now):
                 bars[s][ts] = (r["o"], r["h"], r["l"], r["c"], r["v"])
         token = d.get("next_page_token")
         if not token:
-            break
+            return bars
+
+
+def fetch_stocks(first_day, now):
+    """Henter fra first_day til now. Lange perioder (historisk test) deles op og hentes parallelt."""
+    hd = alpaca_headers()
+    check_alpaca(hd)
+    end = (int(now) - 16 * 60) // BAR * BAR
+    last_day = datetime.fromtimestamp(end, NY).date()
+    cal = get(f"https://paper-api.alpaca.markets/v2/calendar?start={first_day}&end={last_day}", hd)
+    syms = C.STOCKS + C.INDEX
+    t0 = int(datetime(first_day.year, first_day.month, first_day.day, tzinfo=NY).timestamp())
+    cuts = [*range(t0, end, 45 * 86400), end]
+    bars = {s: {} for s in syms}
+    with ThreadPoolExecutor(3) as ex:
+        for part in ex.map(lambda c: alpaca_bars(syms, c[0], c[1], hd), zip(cuts, cuts[1:])):
+            for s in syms:
+                bars[s].update(part[s])
     return stock_market(bars, cal, end)
 
 

@@ -73,11 +73,11 @@ def build(root, eq, tr, live, status, now):
                     key=lambda t: -t["ud"])[:100]
     reports = [dict(dato=p.stem, tekst=p.read_text()) for p in sorted((root / "analyser").glob("*.md"), reverse=True)]
     hist = root / "data" / "historisk_test.json"
-    sweep = root / "data" / "varianttest.json"
+    sweeps = [json.loads(p.read_text()) for p in sorted((root / "data").glob("varianttest_*.json"))]
     out = dict(opdateret=int(now), startkapital=C.START_CAPITAL, status=status, strategier=strategies,
                bots=list(bots.values()), kontrol=k if has_control else None, handler=recent, analyser=reports,
                historisk=json.loads(hist.read_text()) if hist.exists() else None,
-               varianttest=json.loads(sweep.read_text()) if sweep.exists() else None,
+               varianttest=sweeps,
                krav=dict(dage=MIN_DAYS, handler=MIN_TRADES, t=T_LIMIT))
     (root / "site").mkdir(exist_ok=True)
     (root / "site" / "data.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))

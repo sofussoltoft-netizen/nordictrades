@@ -1,0 +1,29 @@
+name: Varianttest aktier
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: python -m bots.sweep aktier
+        env:
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+      - run: |
+          git config user.name "nordictrades-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/varianttest_aktier.json
+          git commit -qm "Varianttest for aktier"
+          git pull -q --rebase && git push -q

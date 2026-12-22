@@ -1,18 +1,21 @@
-"""Varianttest på krypto: vælg på en ældre periode, og kontrollér på en nyere, som ikke er brugt til valget.
+"""Varianttest: vælg på en ældre periode, og kontrollér på en nyere, som ikke er brugt til valget.
 
-    python -m bots.sweep GAMMEL_MAPPE NY_MAPPE
+    python -m bots.sweep krypto GAMMEL_MAPPE NY_MAPPE     (Binances månedsfiler)
+    python -m bots.sweep aktier                           (kræver nøgler til Alpaca)
 """
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from datetime import date, datetime, timedelta
 
 import numpy as np
 
-from . import backtest as bt, config as C
+from . import backtest as bt, config as C, data
 from .engine import run_day
 from .run import ROOT, day_slices
 from .strategies import ALL
 
+STOCK_PERIODS = [(date(2024, 1, 21), date(2025, 9, 30)), (date(2025, 10, 21), date(2026, 12, 18))]
 GRID = {
     "k-ema":[(12,48),(24,96),(48,192),(72,288),(96,384),(144,576)],
 "k-momentum":[24,36,72,108,144,216,288], "k-staerkest":[36,72,108,144,216,288,576],
@@ -21,33 +24,68 @@ GRID = {
 "k-nat":[180,240,300,360,420,480,600], "k-ro":[.7,.6,.5,.4,.3,.25,.2],
 "k-volumen":[5,8,12,16,20,30,40], "k-krak":[.025,.035,.05,.06,.07,.085,.1],
 "k-usaaben":[5,15,30,45,60,90,120], "k-btcfoerst":[.005,.0075,.01,.0125,.015,.02,.025],
-"k-par":[144,288,576,864,1152,1440,2016], "k-kurv":[24,48,72,96,144,216,288]
+"k-par":[144,288,576,864,1152,1440,2016], "k-kurv":[24,48,72,96,144,216,288],
+    "a-vwap": [15, 30, 60, 90, 120, 180, 240], "a-sidst": [30, 60, 90, 120, 150, 180, 240],
+    "a-ledere": [30, 45, 60, 90, 120, 150, 210], "a-gapfald": [.01, .015, .02, .025, .03, .04, .05],
+    "a-tabere": [60, 90, 120, 150, 180, 210, 240], "a-baand": [.01, .015, .02, .025, .03, .04, .05],
+    "a-orb": [15, 30, 45, 60, 90, 120, 150], "a-igaar": [1, 1.5, 2, 2.5, 3, 4, 6],
+    "a-frokost": [90, 105, 120, 135, 150, 165, 180], "a-nyhedsgab": [.02, .03, .04, .05, .06, .08, .1],
+    "a-volumen": [4, 6, 9, 12, 15, 20, 30], "a-kl10": [5, 10, 15, 20, 30, 45, 60],
+    "a-par": [.01, .015, .02, .025, .03, .04, .05], "a-indeks": [.003, .004, .005, .006, .008, .01, .012],
+    "a-sektor": [.01, .015, .02, .025, .03, .04, .05],
 }
-JOBS = [(s, p) for s in ALL for p in GRID.get(s["id"], [])]
+FIRST = None   # første dag, der tælles
+
+
+def jobs(market):
+    return [(s, p) for s in ALL if s["market"] == market for p in GRID.get(s["id"], [])]
 
 
 def one(i):
-    s, p = JOBS[i]
-    sig, eq, tr, daily = s["fn"](bt.MK, p), C.START_CAPITAL, [], []
-    for _, a, b in day_slices(bt.MK)[C.WARMUP_DAYS["krypto"]:]:
+    mk = bt.MK
+    s, p = jobs(mk.name)[i]
+    sig, eq, tr, daily = s["fn"](mk, p), C.START_CAPITAL, [], []
+    for d, a, b in day_slices(mk):
+        if d < FIRST:
+            continue
         e = eq
-        eq, t, _ = run_day(bt.MK, sig, a, b, eq, True)
+        eq, t, _ = run_day(mk, sig, a, b, eq, True)
         tr += t
         daily.append(eq / e - 1)
     d = np.array(daily)
-    return dict(afkast=eq / C.START_CAPITAL - 1, handler=len(tr),
+    g = [t["salg"] / t["koeb"] - 1 for t in tr]
+    return dict(afkast=eq / C.START_CAPITAL - 1, handler=len(tr), brutto_pr_handel=float(np.mean(g)) if g else 0.0,
                 t=float(d.mean() / d.std() * len(d) ** 0.5) if d.std() > 0 else 0.0)
 
 
-def period(folder):
-    bt.MK = bt.load(folder)
-    with ProcessPoolExecutor(2) as ex:
-        res = list(ex.map(one, range(len(JOBS))))
-    return [str(bt.MK.days[C.WARMUP_DAYS["krypto"]]), str(bt.MK.days[-1])], res
+def period(mk, first):
+    global FIRST
+    bt.MK, FIRST = mk, first
+    with ProcessPoolExecutor() as ex:
+        res = list(ex.map(one, range(len(jobs(mk.name))), chunksize=4))
+    a = next(a for d, a, _ in day_slices(mk) if d >= first)
+    n = mk.i("BTC" if mk.name == "krypto" else "SPY")
+    return [str(first), str(mk.days[-1])], float(mk.c[-1, n] / mk.o[a, n] - 1), res
+
+
+def markets(args):
+    if args[0] == "krypto":
+        for folder in args[1:3]:
+            mk = bt.load(folder)
+            yield mk, mk.days[C.WARMUP_DAYS["krypto"]]
+    else:
+        for first, last in STOCK_PERIODS:
+            end = datetime(last.year, last.month, last.day, 20, tzinfo=data.NY).timestamp()
+            yield data.fetch_stocks(first - timedelta(days=C.WARMUP_DAYS["aktier"]), end), first
 
 
 if __name__ == "__main__":
-    (d0, old), (d1, new) = period(sys.argv[1]), period(sys.argv[2])
-    out = dict(valgt=d0, kontrol=d1, varianter=[dict(strategi=s["id"], variant=str(p), gammel=a, ny=b)
-                                              for (s, p), a, b in zip(JOBS, old, new)])
-    (ROOT / "data" / "varianttest.json").write_text(json.dumps(out, indent=1) + "\n")
+    market = sys.argv[1]
+    (d0, b0, old), (d1, b1, new) = [period(mk, first) for mk, first in markets(sys.argv[1:])]
+    rows = [dict(strategi=s["id"], variant=str(p), gammel=a, ny=b) for (s, p), a, b in zip(jobs(market), old, new)]
+    out = dict(valgt=d0, kontrol=d1, hold=[b0, b1], varianter=rows)
+    (ROOT / "data" / f"varianttest_{market}.json").write_text(json.dumps(out, indent=1) + "\n")
+    print(d0, d1, "hold:", b0, b1)
+    for r in rows:
+        print("RES", r["strategi"], r["variant"].replace(" ", ""), *(
+            f"{x['afkast']:+.3f} n={x['handler']} br={x['brutto_pr_handel'] * 1e4:+.1f} t={x['t']:+.2f} |" for x in (r["gammel"], r["ny"])))

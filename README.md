@@ -14,4 +14,4 @@ En dag regnes altid forfra ud fra de samme kurser, så en forsinket kørsel ænd
 Ret ikke i en strategi, der kører. Tilføj en ny med nyt id, ellers blandes gamle og nye regler.
 
 Test: `python -m pytest tests`. Historisk test: `python -m bots.backtest MAPPE` med Binances månedsfiler (5m klines).
-Varianttest med udvælgelse på en ældre periode og kontrol på en nyere: `python -m bots.sweep GAMMEL_MAPPE NY_MAPPE`.
+Varianttest med udvælgelse på en ældre periode og kontrol på en nyere: `python -m bots.sweep krypto GAMMEL_MAPPE NY_MAPPE` eller `python -m bots.sweep aktier`.
