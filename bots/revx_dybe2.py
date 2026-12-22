@@ -23,6 +23,8 @@ GRUND = dict(par="alle", N=80, d=.005, c=0., hl=0., c2=.8, T=14400, y=-.001, eks
 UDG = {"grund": {}, **{"d %.2f%%" % (100 * d): dict(d=d) for d in (.0025, .003, .004, .006, .0075, .01)}, **{"c %.1f" % c: dict(c=c) for c in (1., 1.5, 2.)}, "kun top": dict(par="top", N=56), "kun vilde": dict(par="vilde", N=30),
        **{"N %d aktive" % n: dict(N=n, hl=6.) for n in (10, 20, 40, 80)}, "N 20 mest handlede": dict(N=20), "N 40 mest handlede": dict(N=40), "midt": dict(c2=0., T=7200), "midt 30 min": dict(c2=0., T=1800), "uden købsbud": dict(y=9.),
        "5 s langsommere": dict(ekstra=50), "20 s langsommere": dict(ekstra=200), "60 s langsommere": dict(ekstra=600), "N 20 aktive, d 0,75%": dict(N=20, hl=6., d=.0075), "N 20 aktive, d 0,4%": dict(N=20, hl=6., d=.004), "N 10 aktive, d 1%": dict(N=10, hl=6., d=.01), "N 20 aktive, 5 s": dict(N=20, hl=6., ekstra=50)}
+if os.environ.get("NET"):                            # finere net omkring det bedste fra første omgang (få bud, dybt nede, hvor nogen lige har solgt dybt)
+    UDG = {"N%d d%.2f hl%g" % (n, 100 * d, h): dict(N=n, d=d, hl=h) for n in (5, 10) for d in (.0075, .01, .015, .02) for h in (1., 6., 24.)}
 
 
 @nb.njit(cache=True)
