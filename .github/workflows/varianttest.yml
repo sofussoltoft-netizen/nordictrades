@@ -17,12 +17,54 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: python -W ignore -m bots.kr_pilot2
-        env:
-          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-      - uses: actions/cache/save@v4
-        if: always()
+      - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revx5-${{ github.run_id }}
+          key: revxH-${{ github.run_id }}
+          restore-keys: revxH-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxI-${{ github.run_id }}
+          restore-keys: revxI-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxJ-${{ github.run_id }}
+          restore-keys: revxJ-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxK-${{ github.run_id }}
+          restore-keys: revxK-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxL-${{ github.run_id }}
+          restore-keys: revxL-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxN-${{ github.run_id }}
+          restore-keys: revxN-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxO-${{ github.run_id }}
+          restore-keys: revxO-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxS-${{ github.run_id }}
+          restore-keys: revxS-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxT-${{ github.run_id }}
+          restore-keys: revxT-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxY-${{ github.run_id }}
+          restore-keys: revxY-
+      - run: python -W ignore -m bots.revx_vild6
