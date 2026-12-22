@@ -31,4 +31,4 @@ jobs:
         with:
           path: smaadata
           key: smaadata-${{ github.run_id }}
-      - run: python -m bots.short
+      - run: python -m bots.short_laas
