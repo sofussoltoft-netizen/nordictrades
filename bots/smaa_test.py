@@ -2,16 +2,15 @@
 import itertools
 import os
 import pickle
-import re
 import sys
-from datetime import date
+from bisect import bisect_right
+from datetime import date, datetime, timedelta
 
 import numpy as np
+from .data import NY
 
 CAP = float(os.environ.get("KAPITAL", 725))   # USD, ca. 5.000 kr
 OPEN, END = 66, 143                           # 09:30 og sidste bar kl. 15:55 (gitteret starter 04:00)
-BAD = re.compile(r"offering|priced|dilut|warrant|reverse (stock )?split|delist|bankrupt|deficien", re.I)
-GOOD = re.compile(r"FDA|approv|contract|award|agreement|partner|acqui|merger|phase|trial|patent|raises|beats|earnings|EPS|results", re.I)
 SLIP = {"normal": 1.0, "haard": 2.0}
 
 
@@ -23,9 +22,24 @@ def slip(px, dv):   # halvt spread og glidning (skøn): dyrere for billige og li
     return .0015 + .003 * (dv < 2e6) + .005 / px
 
 
+def kind_of_news(F, d):
+    """Meldinger fra lukketid dagen før (eller fredag) til kl. 09:25: udbud af aktier, regnskab, anden melding eller ingen."""
+    if F is None:
+        return "ukendt"
+    D = date.fromordinal(d)
+    t1 = datetime(D.year, D.month, D.day, 9, 25, tzinfo=NY)
+    t0 = datetime(D.year, D.month, D.day, 16, tzinfo=NY) - timedelta(days=3 if D.weekday() == 0 else 1)
+    L = [f for f in F[bisect_right(F, (t0.timestamp(),)):] if f[0] <= t1.timestamp()]
+    if not L:
+        return "ingen"
+    if any(f[1][:4] in ("424B", "S-1", "S-3", "F-1", "F-3", "S-1/", "S-3/", "F-1/", "F-3/") or "3.01" in f[2] or "3.02" in f[2] or "1.03" in f[2] for f in L):
+        return "udbud"
+    return "regnskab" if any("2.02" in f[2] for f in L) else "anden"
+
+
 def load():
     g = lambda n: pickle.load(open(f"smaadata/{n}.pkl", "rb"))
-    ev, mi, nw = g("spring"), g("minutter"), g("nyheder")
+    ev, mi, nw = g("spring"), g("minutter"), g("meldinger")
     out = []
     for d in sorted(ev):
         y = date.fromordinal(d).year
@@ -37,9 +51,7 @@ def load():
                 continue
             a = a.astype(float)
             pm = float(np.nansum(a[:OPEN, 3] * a[:OPEN, 4]))
-            h = nw.get(d, {}).get(s, [])
-            t = " | ".join(h)
-            n = "daarlig" if BAD.search(t) else "god" if GOOD.search(t) else "anden" if h else "ingen"
+            n = kind_of_news(nw.get(s), d)
             for k in range(OPEN + 1, 144):   # bar uden handel
                 if np.isnan(a[k, 3]):
                     a[k, :4] = a[k - 1, 3]; a[k, 4] = 0
@@ -91,7 +103,7 @@ def entry(kind, e):
 
 KINDS = ["aabning", "efter 30 min op", "udbrud 15 min", "udbrud formarked", "over snitpris", "dyk 10 %"]
 GAPS = {"op 8-20": (.08, .2), "op 20-50": (.2, .5), "op 50+": (.5, 99), "ned 8-20": (-.2, -.08), "ned 20+": (-1, -.2)}
-NEWS = {"alle": None, "god": {"god"}, "ingen": {"ingen"}, "nyhed": {"god", "anden"}}
+NEWS = {"alle": None, "regnskab": {"regnskab"}, "anden": {"anden"}, "ingen": {"ingen"}, "udbud": {"udbud"}}
 EXITS = [(.05, .1, END), (.1, .3, END), (.1, 9, END), (.1, 9, OPEN + 12)]
 
 
@@ -103,7 +115,7 @@ def main():
     E = load()
     ys = sorted({e[1] for e in E})
     ms = sorted({month(e) for e in E})
-    print(len(E), "hændelser", {y: sum(e[1] == y for e in E) for y in ys}, {n: sum(e[7] == n for e in E) for n in ("god", "anden", "daarlig", "ingen")})
+    print(len(E), "hændelser", {y: sum(e[1] == y for e in E) for y in ys}, {n: sum(e[7] == n for e in E) for n in ("regnskab", "anden", "udbud", "ingen", "ukendt")})
     byday = {}
     for e in E:
         byday.setdefault(e[0], []).append(e)
@@ -147,7 +159,8 @@ def main():
         T.append((md(row["normal"][0], A), md(row["normal"][0], B), md(row["haard"][0], A), md(row["haard"][0], B), md(row["normal"][0], L), md(row["haard"][0], L), g, row))
     print(len(T), "varianter; plus 21-24:", sum(t[0] > 0 for t in T), " plus begge:", sum(t[0] > 0 and t[1] > 0 for t in T),
           " >5% begge:", sum(t[0] > .05 and t[1] > .05 for t in T), " >5% begge haard:", sum(t[2] > .05 and t[3] > .05 for t in T))
-    for t in sorted(T, key=lambda t: -t[0])[:25]:
+    print("uden handler:", sum(len(t[7]["normal"][1]) == 0 for t in T))
+    for t in sorted((t for t in T if len(t[7]["normal"][1])), key=lambda t: -t[0])[:25]:
         r, y = t[7]["normal"][1:]
         q = r[y < 2025]
         print("N %+.1f/%+.1f H %+.1f/%+.1f 2026 N %+.1f H %+.1f" % tuple(100 * x for x in t[:6]), "| n", len(q), "snit %+.2f%% t%.1f" % (100 * q.mean(), q.mean() / q.std() * len(q) ** .5) if len(q) > 2 else "", "|", t[6],

@@ -22,7 +22,7 @@ jobs:
           path: smaadata
           key: smaadata-${{ github.run_id }}
           restore-keys: smaadata-
-      - run: KUN_PROEVE=1 python -m bots.smaa_hent
+      - run: python -m bots.smaa_hent
         env:
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
@@ -31,4 +31,4 @@ jobs:
         with:
           path: smaadata
           key: smaadata-${{ github.run_id }}
-      - run: echo slut
+      - run: python -m bots.smaa_test

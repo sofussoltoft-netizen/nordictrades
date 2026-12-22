@@ -113,30 +113,35 @@ def intraday(ev):
         return dict(ex.map(one, sorted(ev.items())))
 
 
-def news(ev):
-    def one(x):
-        d, L = x
-        D = date.fromordinal(d)
-        op = datetime(D.year, D.month, D.day, 9, 30, tzinfo=NY)
-        back = 3 if D.weekday() == 0 else 1
-        t0 = datetime(D.year, D.month, D.day, 16, tzinfo=NY) - timedelta(days=back)
-        out = defaultdict(list)
-        want = {e[0] for e in L}
-        ss = sorted(want)
-        for i in range(0, len(ss), 50):
-            q = dict(symbols=",".join(ss[i:i + 50]), limit=50, sort="asc", include_content="false",
-                     start=t0.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                     end=op.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-            for n, rows in enumerate(pages("https://data.alpaca.markets/v1beta1/news", q, "news")):
-                for a in rows:
-                    for s in set(a["symbols"]) & want:
-                        if len(a["symbols"]) <= 5:   # lange lister er kun markedsoversigter
-                            out[s].append(a["headline"])
-                if n >= 5:
-                    break
-        return d, dict(out)
-    with ThreadPoolExecutor(10) as ex:
-        return dict(ex.map(one, sorted(ev.items())))
+def sec(url):
+    with _lock:   # SEC tillader 10 kald i sekundet
+        t = max(time.time(), _next[0])
+        _next[0] = t + 1 / 7
+    time.sleep(max(0, t - time.time()))
+    return get(url, {"User-Agent": "NordicTrades research bot"})
+
+
+def filings(want):
+    """{aktie: [(tid i unix, formular, punkter)]} for 8-K, 6-K og udbud af nye aktier."""
+    cik = {x["ticker"]: x["cik_str"] for x in sec("https://www.sec.gov/files/company_tickers.json").values()}
+
+    def one(s):
+        out = []
+        try:
+            d = sec(f"https://data.sec.gov/submissions/CIK{cik[s]:010d}.json")
+            parts = [d["filings"]["recent"]] + [sec("https://data.sec.gov/submissions/" + f["name"]) for f in d["filings"]["files"] if f["filingTo"] >= "2021"]
+        except RuntimeError as e:
+            return s, str(e)
+        for r in parts:
+            for t, f, i in zip(r["acceptanceDateTime"], r["form"], r["items"]):
+                if t >= "2020-12-15" and re.match(r"8-K|6-K|424B|S-1|S-3|F-1|F-3|SC 13D|SC TO", f):
+                    out.append((int(datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp()), f, i))
+        return s, sorted(out)
+    with ThreadPoolExecutor(8) as ex:
+        r = dict(ex.map(one, sorted(want & set(cik))))
+    bad = [v for v in r.values() if isinstance(v, str)]
+    print("mangler", len(want - set(cik)), "uden nummer og", len(bad), "med fejl", bad[:2], flush=True)
+    return {s: v for s, v in r.items() if not isinstance(v, str)}
 
 
 def main():
@@ -150,16 +155,9 @@ def main():
     ev = saved("spring", lambda: events(raw, adj))
     print(sum(map(len, ev.values())), "kursspring på", len(ev), "dage", flush=True)
     saved("minutter", lambda: intraday(ev))
-    p = f"{DIR}/nyheder.pkl"
-    if os.path.exists(p) and not any(pickle.load(open(p, "rb")).values()):
-        os.remove(p)   # en tom hentning må ikke genbruges
-    for q in [dict(symbols="AAPL", start=f"{x}-05T00:00:00Z", end=f"{x}-09T00:00:00Z") for x in ("2021-05", "2023-05", "2025-05", "2025-11", "2026-05", "2026-09", "2026-11", "2026-12")] + [
-            dict(symbols="AAPL", end="2024-05-03T00:00:00Z"), dict(symbols="AAPL", start="2024-05-01", end="2024-05-03"), dict(start="2024-05-01T00:00:00Z", end="2024-05-03T00:00:00Z"), dict(symbols="AAPL", sort="asc")]:
-        r = api("https://data.alpaca.markets/v1beta1/news?" + urllib.parse.urlencode(q)).get("news") or []
-        print("nyhedsprøve", q, "->", len(r), r[0]["created_at"] if r else "", r[-1]["created_at"] if r else "", flush=True)
-    if os.environ.get("KUN_PROEVE"):
-        return
-    saved("nyheder", lambda: news(ev))
+    # Alpacas gratis nyheder går kun tilbage til april 2026, så selskabernes egne meldinger til SEC bruges i stedet.
+    F = saved("meldinger", lambda: filings({e[0] for L in ev.values() for e in L}))
+    print(len(F), "selskaber med meldinger", sum(map(len, F.values())), flush=True)
 
 
 if __name__ == "__main__":
