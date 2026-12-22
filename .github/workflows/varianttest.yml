@@ -22,4 +22,9 @@ jobs:
           path: revxdata
           key: revxX-${{ github.run_id }}
           restore-keys: revxX-
-      - run: python -m bots.opt_sig
+      - uses: actions/cache/restore@v4
+        with:
+          path: smaadata
+          key: smaadata-${{ github.run_id }}
+          restore-keys: smaadata-
+      - run: python -m bots.band_filtre
