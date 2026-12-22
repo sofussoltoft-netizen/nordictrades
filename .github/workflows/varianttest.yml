@@ -22,16 +22,9 @@ jobs:
           path: smaadata
           key: smaadata-${{ github.run_id }}
           restore-keys: smaadata-
-      - run: mkdir -p smaadata/gl && python -m bots.short_tjek hent
-        env:
-          MAPPE: smaadata/gl
-          FRA: "2016-02-20"
-          TIL: "2020-12-31"
-          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
       - uses: actions/cache/save@v4
         if: always()
         with:
           path: smaadata
           key: smaadata-${{ github.run_id }}
-      - run: python -m bots.short_tjek
+      - run: python -m bots.short_pris
