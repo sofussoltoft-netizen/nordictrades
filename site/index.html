@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NordicTrades</title>
+<meta name="description" content="90 daytrading-bots handler på papir. Alle gebyrer er regnet med.">
+<style>
+:root{color-scheme:light;--bg:#f4f6f7;--card:#fff;--ink:#17202a;--mut:#5b6670;--line:#dde2e6;--plus:#257de0;--minus:#ec4647;--ref:#7b858e;--soft:#eaf1fa}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111417;--card:#191919;--ink:#efefef;--mut:#a2a8ad;--line:#31363a;--plus:#338ced;--minus:#eb6263;--ref:#8f989f;--soft:#1d2935}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main,header{max-width:1080px;margin:0 auto;padding:0 20px}
+header{padding-top:36px}
+h1{font-size:30px;line-height:1.15;margin:0;letter-spacing:-.02em}
+h2{font-size:20px;margin:0 0 4px}
+p{margin:0 0 12px;max-width:68ch}.mut{color:var(--mut)}.small{font-size:14px}
+.head{font-size:19px;margin:10px 0 6px;max-width:60ch}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin:22px 0 18px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--mut);font:inherit;padding:9px 12px;cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--plus);font-weight:600}
+button:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid var(--plus);outline-offset:2px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:18px}
+.scroll{overflow-x:auto;margin:0 -20px;padding:0 20px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--mut);font-size:13px;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tr.go{cursor:pointer}tr.go:hover,tr.sel{background:var(--soft)}
+.name{font-weight:600}
+.bar{position:relative;width:130px;height:12px;background:linear-gradient(var(--ref),var(--ref)) 50% 0/1px 100% no-repeat}
+.bar i{position:absolute;top:1px;height:10px}
+.bar .p{left:50%;background:var(--plus);border-radius:0 4px 4px 0}.bar .m{right:50%;background:var(--minus);border-radius:4px 0 0 4px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 6px}
+select{font:inherit;font-size:15px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.chart{position:relative;margin-top:10px}svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--mut);font-size:12px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--card);font-size:13px;padding:6px 9px;border-radius:6px;white-space:nowrap;display:none;top:0}
+.key{display:flex;gap:18px;font-size:14px;color:var(--mut);flex-wrap:wrap}.key i{display:inline-block;width:18px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.report{white-space:pre-wrap;max-width:70ch}
+.empty{color:var(--mut);padding:10px 0}
+@media (max-width:640px){h1{font-size:26px}section{padding:16px}.scroll{margin:0 -16px;padding:0 16px}}
+</style>
+</head>
+<body>
+<header>
+<h1>NordicTrades</h1>
+<p class="head" id="head">Henter resultater …</p>
+<p class="mut small" id="stat"></p>
+</header>
+<main>
+<nav role="tablist" id="nav"></nav>
+<div id="view"></div>
+</main>
+<script>
+const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n in e&&n!=="role"?e[n]=v:e.setAttribute(n,v);e.append(...k.filter(x=>x!=null));return e}
+const NS="http://www.w3.org/2000/svg",S=(t,a={},x)=>{const e=document.createElementNS(NS,t);for(const n in a)e.setAttribute(n,a[n]);if(x!=null)e.textContent=x;return e}
+const pct=(x,d=1)=>(x>0?"+":x<0?"−":"")+Math.abs(x*100).toLocaleString("da-DK",{minimumFractionDigits:d,maximumFractionDigits:d})+" %"
+const num=(x,d=2)=>x.toLocaleString("da-DK",{minimumFractionDigits:d,maximumFractionDigits:d})
+const usd=x=>(x<0?"−":"")+"$"+num(Math.abs(x))
+const tid=s=>new Date(s*1000).toLocaleString("da-DK",{timeZone:"Europe/Copenhagen",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})
+const dag=d=>new Date(d+"T12:00:00Z").toLocaleDateString("da-DK",{day:"numeric",month:"short",year:"numeric"})
+let D,tab="Strategier",market="alle",sel=null
+const TABS=["Strategier","Bots","Handler","Ugens analyse","Historisk test","Regler"]
+
+const bar=(x,max)=>{const w=Math.min(50,Math.abs(x)/max*50);return $("div",{className:"bar",title:pct(x)},$("i",{className:x<0?"m":"p",style:`width:${w}%`}))}
+const table=(heads,rows,empty)=>rows.length?$("div",{className:"scroll"},$("table",{},$("thead",{},$("tr",{},...heads.map(h=>$("th",{className:h[1]||"",scope:"col"},h[0])))),$("tbody",{},...rows))):$("p",{className:"empty"},empty)
+const td=(x,c="")=>$("td",{className:c},x)
+function picker(){const s=$("select",{ariaLabel:"Marked",onchange:e=>{market=e.target.value;sel=null;draw()}},...[["alle","Krypto og aktier"],["krypto","Kun krypto"],["aktier","Kun aktier"]].map(([v,t])=>$("option",{value:v,selected:v===market},t)));return $("div",{className:"controls"},s)}
+const inM=x=>market==="alle"||x.marked===market
+const started=x=>x.dage>0||x.handler>0
+
+function chart(series){ // series: [{navn,farve,punkter:[[dag,afkast]]}]
+  const days=[...new Set(series.flatMap(s=>s.punkter.map(p=>p[0])))].sort()
+  if(days.length<2)return $("p",{className:"empty"},"Kurven vises, når der er mindst to afsluttede dage.")
+  const W=1000,H=300,L=58,R=12,T=12,B=28,vals=series.flatMap(s=>s.punkter.map(p=>p[1])).concat(0)
+  let lo=Math.min(...vals),hi=Math.max(...vals);const pad=(hi-lo||.01)*.08;lo-=pad;hi+=pad
+  const x=d=>L+days.indexOf(d)/(days.length-1)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(H-T-B)
+  const raw=(hi-lo)/4,mag=10**Math.floor(Math.log10(raw)),step=[1,2,5,10].map(k=>k*mag).find(k=>k>=raw)
+  const g=S("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Afkast over tid: "+series.map(s=>s.navn).join(", ")})
+  for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){g.append(S("line",{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:Math.abs(v)<1e-9?"var(--ref)":"var(--line)"}),S("text",{x:L-8,y:y(v)+4,"text-anchor":"end"},pct(Math.abs(v)<1e-9?0:v,step<.01?1:0)))}
+  for(const[i,a]of[[0,"start"],[days.length-1,"end"]])g.append(S("text",{x:x(days[i]),y:H-6,"text-anchor":a},dag(days[i])))
+  for(const s of series)g.append(S("polyline",{points:s.punkter.map(p=>x(p[0])+","+y(p[1])).join(" "),fill:"none",stroke:s.farve,"stroke-width":s.tyk||2,"stroke-dasharray":s.stiplet?"6 4":"none","stroke-linejoin":"round","vector-effect":"non-scaling-stroke"}))
+  const cross=S("line",{y1:T,y2:H-B,stroke:"var(--ref)",visibility:"hidden"});g.append(cross)
+  const tip=$("div",{className:"tip"}),box=$("div",{className:"chart"},g,tip)
+  box.onpointermove=e=>{const r=g.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,i=Math.max(0,Math.min(days.length-1,Math.round((px-L)/(W-L-R)*(days.length-1)))),d=days[i],cx=x(d)
+    cross.setAttribute("x1",cx);cross.setAttribute("x2",cx);cross.setAttribute("visibility","visible")
+    tip.replaceChildren($("b",{},dag(d)),...series.map(s=>{const p=s.punkter.find(p=>p[0]===d);return p?$("div",{},s.navn+": "+pct(p[1])):null}).filter(Boolean));tip.style.display="block"
+    const l=cx/W*r.width;tip.style.left=(l>r.width/2?l-tip.offsetWidth-10:l+10)+"px"}
+  box.onpointerleave=()=>{tip.style.display="none";cross.setAttribute("visibility","hidden")}
+  return $("div",{},$("div",{className:"key"},...series.map(s=>$("span",{},$("i",{style:`border-color:${s.farve};border-top-style:${s.stiplet?"dashed":"solid"}`}),s.navn))),box)}
+const ks=b=>b.kurve.map(([d,v])=>[d,v/D.startkapital-1])
+const avg=bs=>{const n=Math.min(...bs.map(b=>b.kurve.length));return Array.from({length:n},(_,i)=>[bs[0].kurve[i][0],bs.reduce((a,b)=>a+b.kurve[i][1],0)/bs.length/D.startkapital-1])}
+
+function strategier(){
+  const rows=D.strategier.filter(inM).sort((a,b)=>(started(b)-started(a))||b.afkast-a.afkast),max=Math.max(.01,...rows.map(r=>Math.abs(r.afkast)))
+  const out=[$("section",{},$("h2",{},"Rangliste"),$("p",{className:"mut small"},"Snit af hver strategis varianter, efter alle gebyrer og spread. Tryk på en strategi for at se varianterne."),picker(),
+    table([["Strategi"],["Type"],["Marked"],["Afkast","n"],[""],["Varianter i plus","n"],["Handler","n"],["Status"]],rows.map(r=>{const go=()=>{sel=sel===r.id?null:r.id;draw();document.getElementById("detalje")?.scrollIntoView({block:"nearest",behavior:"smooth"})}
+      const e=$("tr",{className:"go"+(sel===r.id?" sel":""),tabIndex:0,onclick:go,onkeydown:k=>{if(k.key==="Enter")go()}},$("td",{className:"name"},r.navn),td(r.type),td(r.marked),td(started(r)?pct(r.afkast):"–","n"),$("td",{},started(r)?bar(r.afkast,max):""),td(`${r.plus} af ${r.varianter}`,"n"),td(String(r.handler),"n"),td(started(r)?r.dom:"ikke startet"));return e}),"Ingen strategier"))]
+  if(sel){const r=D.strategier.find(x=>x.id===sel),bs=D.bots.filter(b=>b.strategi===sel)
+    const ser=[{navn:r.navn+" (snit)",farve:"var(--plus)",tyk:2.5,punkter:bs.length?avg(bs):[]}];if(D.kontrol?.kurve.length)ser.push({navn:"Kontrol: hold SPY",farve:"var(--ref)",stiplet:true,punkter:ks(D.kontrol)})
+    out.push($("section",{id:"detalje"},$("h2",{},r.navn),$("p",{},r.tekst),$("p",{className:"mut small"},`Før gebyrer og spread: ${pct(r.foer_gebyr)}. Efter: ${pct(r.afkast)}.`+(r.t==null?"":` Sikkerhed (t-værdi): ${num(r.t,1)}. Over ${num(D.krav.t,1)} er det svært at forklare med held.`)),chart(ser),botTable(bs)))}
+  return out}
+function botTable(bs){return table([["Bot"],["Variant"],["Afkast","n"],["Saldo","n"],["Handler","n"],["Vundet","n"],["Gebyrer og spread","n"],["Ejer nu"]],bs.map(b=>$("tr",{},$("td",{className:"name"},b.navn),td(b.variant||"–"),td(pct(b.afkast),"n"),td(usd(b.saldo),"n"),td(String(b.handler),"n"),td(b.handler?pct(b.vundet/b.handler,0).replace("+",""):"–","n"),td(usd(b.omkostninger),"n"),td(b.aabne.map(a=>`${a.sym} ${pct(a.afkast)}`).join(", ")||"–"))),"Ingen bots")}
+function botsView(){const bs=D.bots.filter(inM).sort((a,b)=>(b.handler>0)-(a.handler>0)||b.afkast-a.afkast);if(D.kontrol)bs.unshift(D.kontrol)
+  return[$("section",{},$("h2",{},"Alle bots"),$("p",{className:"mut small"},`Hver bot startede med ${usd(D.startkapital)}, ca. 5.000 kr. En enkelt bot i toppen kan sagtens være held, derfor tæller kun strategiens snit.`),picker(),botTable(bs))]}
+function handler(){return[$("section",{},$("h2",{},"Seneste handler"),$("p",{className:"mut small"},"De 100 nyeste. Tider er danske."),table([["Solgt"],["Bot"],["Køb af"],["Købskurs","n"],["Salgskurs","n"],["Før gebyr","n"],["Resultat","n"],["Solgt fordi"]],D.handler.map(t=>{const p=x=>x.toLocaleString("da-DK",{maximumSignificantDigits:6});return $("tr",{},td(tid(t.ud)),$("td",{className:"name"},D.bots.find(b=>b.id===t.bot)?.navn??t.bot," ",$("span",{className:"mut small"},D.bots.find(b=>b.id===t.bot)?.variant??"")),td(t.sym),td(p(t.koeb),"n"),td(p(t.salg),"n"),td(usd(t.brutto),"n"),td(usd(t.netto),"n"),td(t.aarsag))}),"Der er ingen handler endnu."))]}
+function analyse(){return D.analyser.length?D.analyser.map(a=>$("section",{},$("h2",{},dag(a.dato)),$("div",{className:"report"},a.tekst))):[$("section",{},$("h2",{},"Ugens analyse"),$("p",{className:"empty"},"Den første analyse kommer efter den første uge."))]}
+function historisk(){const h=D.historisk;if(!h)return[$("section",{},$("p",{className:"empty"},"Ingen historisk test endnu."))]
+  const by={};for(const b of h.bots)(by[b.bot.slice(0,-2)]??=[]).push(b)
+  const m=a=>a.reduce((x,y)=>x+y,0)/a.length
+  const rows=Object.entries(by).map(([id,bs])=>({n:D.strategier.find(s=>s.id===id)?.navn??id,a:m(bs.map(b=>b.afkast)),h:bs.reduce((x,b)=>x+b.handler,0),g:bs.reduce((x,b)=>x+b.brutto_pr_handel*b.handler,0)/bs.reduce((x,b)=>x+b.handler,0),p:bs.filter(b=>b.afkast>0).length})).sort((a,b)=>b.a-a.a)
+  const tot=h.bots.filter(b=>b.afkast>0).length
+  return[$("section",{},$("h2",{},`${tot} af ${h.bots.length} kryptobots tjente penge i den historiske test`),$("p",{},`Reglerne kørt på kurser fra ${dag(h.fra)} til ${dag(h.til)}, med de samme gebyrer. Bitcoin gav ${pct(h.btc,0)} i samme periode. Reglerne er ikke ændret bagefter. Testen er et fingerpeg og tæller ikke med i ranglisten.`),table([["Strategi"],["Afkast efter gebyrer","n"],["Varianter i plus","n"],["Handler","n"],["Snit pr. handel før gebyr","n"]],rows.map(r=>$("tr",{},$("td",{className:"name"},r.n),td(pct(r.a,0),"n"),td(`${r.p} af 3`,"n"),td(r.h.toLocaleString("da-DK"),"n"),td(pct(r.g,2),"n"))),""),$("p",{className:"mut small",style:"margin-top:12px"},"En kryptohandel koster ca. 0,2–0,3 % i gebyr og spread, køb og salg tilsammen. Så meget skal hver handel i snit tjene, før den går i nul."))]}
+function regler(){const li=["Alle positioner lukkes samme dag. Kryptodagen går fra midnat til midnat UTC, altså kl. 1 om natten dansk vintertid.",`En strategi vinder kun, hvis snittet er i plus, mindst 2 af 3 varianter er i plus, og den slår kontrol-botten. Før ${D.krav.dage} dage og ${D.krav.handler} handler er det for tidligt at dømme.`,`Med 30 strategier vil nogle ligne vindere ved rent held. Derfor står der "foran, kan være held", indtil t-værdien er over ${num(D.krav.t,1)}.`,"Krypto: 0,09 % i gebyr pr. handel som hos Revolut X, plus 0,02–0,05 % for spread. Spread er et skøn.","Aktier: Interactive Brokers' kurtage, mindst 0,35 dollar pr. handel, plus 0,03 % for spread. Skat og valutaveksling er ikke med.","Botterne køber kun. De shorter ikke, fordi det i praksis ikke kan lade sig gøre på en konto med få tusinde kroner.","Et signal handles først på næste 5-minutters kurs. Botterne kan ikke se fremtidige kurser.","Kontrol-botten køber indeksfonden SPY på første dag og sælger aldrig. Udbytte er ikke regnet med."]
+  return[$("section",{},$("h2",{},"Sådan måles der"),$("ul",{style:"padding-left:20px;max-width:72ch"},...li.map(t=>$("li",{style:"margin-bottom:8px"},t))),$("p",{className:"mut small"},"Alt er papirhandel uden rigtige penge. Siden er ikke investeringsrådgivning."))]}
+
+function draw(){
+  document.getElementById("nav").replaceChildren(...TABS.map(t=>$("button",{type:"button",role:"tab","aria-selected":String(t===tab),onclick:()=>{tab=t;draw()}},t)))
+  document.getElementById("view").replaceChildren(...{Strategier:strategier,Bots:botsView,Handler:handler,"Ugens analyse":analyse,"Historisk test":historisk,Regler:regler}[tab]())}
+function overblik(){
+  const s=D.strategier.filter(started),plus=s.filter(x=>x.afkast>0).length,win=D.strategier.filter(x=>x.dom==="vinder").length,days=Math.max(0,...D.strategier.map(x=>x.dage))
+  const first=D.status.krypto?.start
+  document.getElementById("head").textContent=!s.length?`90 daytrading-bots handler på papir. ${first?"De første handler tæller fra "+dag(first)+".":"De starter snart."}`:`Efter ${days} ${days===1?"dag":"dage"} er ${plus} af ${s.length} strategier i plus efter gebyrer. ${win?win+" opfylder alle krav til en vinder.":"Ingen har bevist noget endnu."}`
+  const m=(n,l)=>{const x=D.status[n];return `${l}: ${x?.ok?"kurser til "+tid(x.kurser_til):(x?.tekst??"ingen data")}`}
+  document.getElementById("stat").textContent=`Opdateret ${tid(D.opdateret)}. ${m("krypto","Krypto")}. ${m("aktier","Aktier")}.`+(D.kontrol?` Kontrol (hold SPY): ${pct(D.kontrol.afkast)}.`:"")}
+async function load(){try{const r=await fetch("data.json?"+Date.now());if(!r.ok)throw 0;D=await r.json();overblik();draw()}catch{if(!D)document.getElementById("head").textContent="Resultaterne kunne ikke hentes. Prøv at genindlæse siden."}}
+load();setInterval(load,300000)
+</script>
+</body>
+</html>

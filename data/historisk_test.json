@@ -1,0 +1,323 @@
+{
+ "fra": "2025-10-21",
+ "til": "2026-11-30",
+ "btc": -0.4606746330409567,
+ "kurv": -0.6264058618253385,
+ "bots": [
+  {
+   "bot": "k-ema-1",
+   "afkast": -0.9301948358026036,
+   "handler": 2435,
+   "brutto_pr_handel": -0.0005663656351928693,
+   "vundet": 394
+  },
+  {
+   "bot": "k-ema-2",
+   "afkast": -0.9253099957132663,
+   "handler": 2265,
+   "brutto_pr_handel": -0.0006826892522719875,
+   "vundet": 456
+  },
+  {
+   "bot": "k-ema-3",
+   "afkast": -0.8762850350900773,
+   "handler": 1649,
+   "brutto_pr_handel": -0.0010191157228769013,
+   "vundet": 416
+  },
+  {
+   "bot": "k-momentum-1",
+   "afkast": -0.7021247156245785,
+   "handler": 1175,
+   "brutto_pr_handel": -0.0003227997914538767,
+   "vundet": 327
+  },
+  {
+   "bot": "k-momentum-2",
+   "afkast": -0.437418830289789,
+   "handler": 731,
+   "brutto_pr_handel": 0.00045655137779023397,
+   "vundet": 227
+  },
+  {
+   "bot": "k-momentum-3",
+   "afkast": -0.216174784376304,
+   "handler": 455,
+   "brutto_pr_handel": 0.001260644680646807,
+   "vundet": 166
+  },
+  {
+   "bot": "k-staerkest-1",
+   "afkast": -0.7625335437794357,
+   "handler": 1047,
+   "brutto_pr_handel": -0.0012371229772249715,
+   "vundet": 340
+  },
+  {
+   "bot": "k-staerkest-2",
+   "afkast": -0.742904291243825,
+   "handler": 1145,
+   "brutto_pr_handel": -0.0007084984711137585,
+   "vundet": 405
+  },
+  {
+   "bot": "k-staerkest-3",
+   "afkast": -0.7518225927597696,
+   "handler": 1154,
+   "brutto_pr_handel": -0.0007964761836973127,
+   "vundet": 425
+  },
+  {
+   "bot": "k-rsi-1",
+   "afkast": -0.7870695917153676,
+   "handler": 1845,
+   "brutto_pr_handel": 0.00019605580101602577,
+   "vundet": 896
+  },
+  {
+   "bot": "k-rsi-2",
+   "afkast": -0.5272066790251151,
+   "handler": 998,
+   "brutto_pr_handel": 0.0004606915366941611,
+   "vundet": 483
+  },
+  {
+   "bot": "k-rsi-3",
+   "afkast": -0.22247453271114137,
+   "handler": 367,
+   "brutto_pr_handel": 0.000698570484691497,
+   "vundet": 175
+  },
+  {
+   "bot": "k-bollinger-1",
+   "afkast": -0.8786802519812986,
+   "handler": 2322,
+   "brutto_pr_handel": 1.5704226681304994e-05,
+   "vundet": 1280
+  },
+  {
+   "bot": "k-bollinger-2",
+   "afkast": -0.845793814924348,
+   "handler": 2080,
+   "brutto_pr_handel": 3.7791706212045465e-05,
+   "vundet": 1162
+  },
+  {
+   "bot": "k-bollinger-3",
+   "afkast": -0.7911129769167906,
+   "handler": 1664,
+   "brutto_pr_handel": -9.70319708823102e-05,
+   "vundet": 886
+  },
+  {
+   "bot": "k-vwap-1",
+   "afkast": -0.7100436134181219,
+   "handler": 1204,
+   "brutto_pr_handel": -0.0002362463321637823,
+   "vundet": 591
+  },
+  {
+   "bot": "k-vwap-2",
+   "afkast": -0.23599720015930736,
+   "handler": 522,
+   "brutto_pr_handel": 0.00135992150207572,
+   "vundet": 261
+  },
+  {
+   "bot": "k-vwap-3",
+   "afkast": -0.2674765023026924,
+   "handler": 233,
+   "brutto_pr_handel": -0.0010604418380006952,
+   "vundet": 102
+  },
+  {
+   "bot": "k-donchian-1",
+   "afkast": -0.94247356546414,
+   "handler": 2404,
+   "brutto_pr_handel": -0.0008325897077972288,
+   "vundet": 593
+  },
+  {
+   "bot": "k-donchian-2",
+   "afkast": -0.9062631241910526,
+   "handler": 1948,
+   "brutto_pr_handel": -0.0008360378661863485,
+   "vundet": 551
+  },
+  {
+   "bot": "k-donchian-3",
+   "afkast": -0.7404703632071822,
+   "handler": 1011,
+   "brutto_pr_handel": -0.0011286628725260205,
+   "vundet": 320
+  },
+  {
+   "bot": "k-nat-1",
+   "afkast": -0.7046809724378075,
+   "handler": 1123,
+   "brutto_pr_handel": -0.000417579853016381,
+   "vundet": 310
+  },
+  {
+   "bot": "k-nat-2",
+   "afkast": -0.6685479201201856,
+   "handler": 1053,
+   "brutto_pr_handel": -0.00030511810953624385,
+   "vundet": 300
+  },
+  {
+   "bot": "k-nat-3",
+   "afkast": -0.6382727273854663,
+   "handler": 967,
+   "brutto_pr_handel": -0.00030648708231532923,
+   "vundet": 291
+  },
+  {
+   "bot": "k-ro-1",
+   "afkast": -0.9171208618394409,
+   "handler": 2230,
+   "brutto_pr_handel": -0.0006275389957800832,
+   "vundet": 384
+  },
+  {
+   "bot": "k-ro-2",
+   "afkast": -0.8806544941921941,
+   "handler": 1968,
+   "brutto_pr_handel": -0.0005403238782505346,
+   "vundet": 341
+  },
+  {
+   "bot": "k-ro-3",
+   "afkast": -0.7937492565625466,
+   "handler": 1446,
+   "brutto_pr_handel": -0.0005983299654632204,
+   "vundet": 242
+  },
+  {
+   "bot": "k-volumen-1",
+   "afkast": -0.8535119997981816,
+   "handler": 1816,
+   "brutto_pr_handel": -0.0004763322857953376,
+   "vundet": 582
+  },
+  {
+   "bot": "k-volumen-2",
+   "afkast": -0.6078987501399147,
+   "handler": 1126,
+   "brutto_pr_handel": 0.00021272630392705786,
+   "vundet": 380
+  },
+  {
+   "bot": "k-volumen-3",
+   "afkast": -0.33626849553046834,
+   "handler": 568,
+   "brutto_pr_handel": 0.000551824941378368,
+   "vundet": 197
+  },
+  {
+   "bot": "k-krak-1",
+   "afkast": -0.6528398913334295,
+   "handler": 902,
+   "brutto_pr_handel": -0.0006483038680299519,
+   "vundet": 384
+  },
+  {
+   "bot": "k-krak-2",
+   "afkast": -0.28400197252712434,
+   "handler": 390,
+   "brutto_pr_handel": 0.00032603876840134457,
+   "vundet": 185
+  },
+  {
+   "bot": "k-krak-3",
+   "afkast": -0.12045345449260969,
+   "handler": 124,
+   "brutto_pr_handel": -0.00020016199034410937,
+   "vundet": 53
+  },
+  {
+   "bot": "k-usaaben-1",
+   "afkast": -0.28637584394773385,
+   "handler": 315,
+   "brutto_pr_handel": -0.0003219007075222984,
+   "vundet": 115
+  },
+  {
+   "bot": "k-usaaben-2",
+   "afkast": -0.22899069667529348,
+   "handler": 346,
+   "brutto_pr_handel": 0.0006223784774821478,
+   "vundet": 132
+  },
+  {
+   "bot": "k-usaaben-3",
+   "afkast": -0.20577414078840306,
+   "handler": 351,
+   "brutto_pr_handel": 0.0008632166320448999,
+   "vundet": 140
+  },
+  {
+   "bot": "k-btcfoerst-1",
+   "afkast": -0.6757017403310794,
+   "handler": 1215,
+   "brutto_pr_handel": 6.23484638718784e-06,
+   "vundet": 501
+  },
+  {
+   "bot": "k-btcfoerst-2",
+   "afkast": -0.38608993812209425,
+   "handler": 499,
+   "brutto_pr_handel": -0.00012649271987444905,
+   "vundet": 212
+  },
+  {
+   "bot": "k-btcfoerst-3",
+   "afkast": -0.03733763745007568,
+   "handler": 210,
+   "brutto_pr_handel": 0.0022692641131854727,
+   "vundet": 108
+  },
+  {
+   "bot": "k-par-1",
+   "afkast": -0.7281446714420645,
+   "handler": 1352,
+   "brutto_pr_handel": -3.806331878353573e-05,
+   "vundet": 658
+  },
+  {
+   "bot": "k-par-2",
+   "afkast": -0.5438544381200054,
+   "handler": 918,
+   "brutto_pr_handel": 0.0003385924646538727,
+   "vundet": 425
+  },
+  {
+   "bot": "k-par-3",
+   "afkast": -0.48779066331866083,
+   "handler": 790,
+   "brutto_pr_handel": 0.0003928142084780767,
+   "vundet": 364
+  },
+  {
+   "bot": "k-kurv-1",
+   "afkast": -0.6862857932720676,
+   "handler": 1383,
+   "brutto_pr_handel": 0.0001705596330802914,
+   "vundet": 523
+  },
+  {
+   "bot": "k-kurv-2",
+   "afkast": -0.5774859906014955,
+   "handler": 1143,
+   "brutto_pr_handel": 0.0004417941106191464,
+   "vundet": 451
+  },
+  {
+   "bot": "k-kurv-3",
+   "afkast": -0.57622979211517,
+   "handler": 1090,
+   "brutto_pr_handel": 0.000360163251229331,
+   "vundet": 431
+  }
+ ]
+}

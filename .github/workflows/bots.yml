@@ -1,0 +1,60 @@
+name: Bots
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"   # GitHub kan være forsinket; det ændrer ikke resultaterne
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: bots
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - name: Test
+        if: github.event_name == 'push'
+        run: pip install -q pytest && python -m pytest -q tests
+      - name: Kør botterne
+        id: bots
+        continue-on-error: true
+        run: python -m bots.run
+        env:
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+      - name: Gem færdige dage
+        run: |
+          git add data
+          if ! git diff --cached --quiet; then
+            git config user.name "nordictrades-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qm "Resultater $(date -u +%F)"
+            git pull -q --rebase && git push -q
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        id: pages
+      - name: Meld fejl
+        if: steps.bots.outcome == 'failure'
+        run: echo "Mindst ét marked fejlede, se loggen ovenfor" && exit 1

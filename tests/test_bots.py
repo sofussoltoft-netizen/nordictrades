@@ -1,0 +1,148 @@
+from datetime import date, datetime, timedelta
+
+import numpy as np
+import pytest
+
+from bots import config as C, data, report, run
+from bots.engine import run_day
+from bots.strategies import ALL
+
+rng = np.random.default_rng(7)
+
+
+def walk(grid, p0, vol):
+    c = p0 * np.exp(np.cumsum(rng.standard_t(3, len(grid)) * vol))
+    o = np.r_[p0, c[:-1]] * np.exp(rng.normal(0, vol / 4, len(grid)))
+    h, l = np.maximum(o, c) * (1 + vol / 2), np.minimum(o, c) * (1 - vol / 2)
+    v = rng.lognormal(5, 1, len(grid))
+    return {int(t): (o[i], h[i], l[i], c[i], v[i]) for i, t in enumerate(grid)}
+
+
+@pytest.fixture(scope="module")
+def crypto():
+    t0 = 1790812800  # 2026-10-01 UTC
+    grid = np.arange(t0, t0 + 24 * 86400, 300)
+    return data.crypto_market({s: walk(grid, 100, 0.003) for s in C.CRYPTO}, t0, t0 + 24 * 86400)
+
+
+@pytest.fixture(scope="module")
+def stocks():
+    # Dækker skiftet fra sommertid (1. nov.) og en halv børsdag (27. nov.).
+    cal, d = [], date(2026, 10, 19)
+    while d <= date(2026, 11, 30):
+        if d.weekday() < 5 and d != date(2026, 11, 26):
+            cal.append(dict(date=str(d), open="09:30", close="13:00" if d == date(2026, 11, 27) else "16:00"))
+        d += timedelta(days=1)
+    t0 = int(datetime(2026, 10, 19, 8, tzinfo=data.NY).timestamp())
+    grid = np.arange(t0, t0 + 43 * 86400, 300)
+    return data.stock_market({s: walk(grid, 100, 0.002) for s in C.STOCKS + C.INDEX}, cal, int(grid[-1]) + 300)
+
+
+def market(request, name):
+    return request.getfixturevalue({"krypto": "crypto", "aktier": "stocks"}[name])
+
+
+def test_plan():
+    assert len(ALL) == 30 and len({s["id"] for s in ALL}) == 30
+    assert all(len(s["variants"]) == len(s["labels"]) == 3 for s in ALL)
+    for m in ("krypto", "aktier"):
+        assert sum(s["market"] == m for s in ALL) == 15
+    assert {k: sum(s["kind"] == k for s in ALL) for k in {s["kind"] for s in ALL}} == dict.fromkeys(
+        ["trend", "mean reversion", "breakout", "begivenhed", "relation"], 6)
+
+
+@pytest.mark.parametrize("s", ALL, ids=lambda s: s["id"])
+def test_no_lookahead(s, request):
+    """Signalet på et tidspunkt må være det samme, når alle senere kurser er skåret væk."""
+    mk = market(request, s["market"])
+    for p in s["variants"]:
+        full = s["fn"](mk, p)
+        for T in (len(mk.ts) - 1, len(mk.ts) - 17, len(mk.ts) - 40, len(mk.ts) - 200):
+            part = s["fn"](mk.cut(T), p)
+            for k in ("score", "exit"):
+                np.testing.assert_allclose(np.asarray(part[k][-60:], float), np.asarray(full[k][T - 60:T], float),
+                                           rtol=1e-6, atol=1e-9, err_msg=f"{s['id']} {p} {k} {T}")
+
+
+@pytest.mark.parametrize("name", ["krypto", "aktier"])
+def test_day_rules(name, request):
+    mk = market(request, name)
+    n_trades = {}
+    for bid, s, p in run.bots(name):
+        sig, eq = s["fn"](mk, p), C.START_CAPITAL
+        for d, a, b in run.day_slices(mk):
+            e0 = eq
+            eq, tr, op = run_day(mk, sig, a, b, eq, True)
+            assert not op
+            assert eq == pytest.approx(e0 + sum(t["netto"] for t in tr), abs=0.01)
+            assert len(tr) <= C.MAX_ENTRIES_PER_DAY
+            for t in tr:
+                assert mk.ts[a] < t["ind"] <= t["ud"] <= mk.ts[b - 1]     # aldrig over natten
+                assert t["netto"] < t["brutto"]
+                assert t["sym"] not in C.INDEX
+            n_trades[bid] = n_trades.get(bid, 0) + len(tr)
+    silent = [b for b, n in n_trades.items() if not n]
+    print(name, "uden handler på tilfældige data:", silent)
+    assert len(silent) <= 6
+
+
+def one_trade(price_path, stop=None, target=None):
+    T = len(price_path)
+    x = np.repeat(np.array(price_path, float)[:, None], len(C.CRYPTO), 1)
+    t0 = 1790812800
+    mk = data.crypto_market({s: {t0 + 300 * i: (p, p, p, p, 1.0) for i, p in enumerate(price_path)} for s in C.CRYPTO},
+                            t0, t0 + 300 * T)
+    score = np.full(x.shape, np.nan); score[0, 0] = 1
+    ex = np.zeros(x.shape, bool); ex[3, 0] = True
+    return run_day(mk, dict(score=score, exit=ex, stop=stop, target=target), 0, T, 750.0, True)
+
+
+def test_costs_by_hand():
+    eq, tr, _ = one_trade([100, 100, 100, 100, 110, 110])
+    buy, sell = 100 * 1.0002, 110 * 0.9998
+    sh = 250 / buy - (250 / buy * buy * C.CRYPTO_FEE) / buy
+    want = sh * sell * (1 - C.CRYPTO_FEE) - sh * buy * (1 + C.CRYPTO_FEE)
+    assert len(tr) == 1 and tr[0]["netto"] == pytest.approx(want, abs=1e-3)
+    assert tr[0]["ind"] == 1790812800 + 300 and tr[0]["ud"] == 1790812800 + 4 * 300
+
+
+def test_stop_uses_worse_price_on_gap():
+    _, tr, _ = one_trade([100, 100, 90, 90, 90], stop=0.03)
+    assert tr[0]["aarsag"] == "stop" and tr[0]["salg"] == 90
+
+
+def test_ib_fee():
+    assert C.fee("aktier", 2, 187.5) == 0.35
+    assert C.fee("aktier", 0.1, 100) == pytest.approx(0.1)      # højst 1 % af handlen
+    assert C.fee("aktier", 1000, 10) == pytest.approx(3.5)
+
+
+@pytest.mark.parametrize("name", ["krypto", "aktier"])
+def test_replay_is_repeatable(name, request):
+    """Kørsler midt på dagen må ikke ændre dagens endelige resultat, og en dag afregnes kun én gang."""
+    mk = market(request, name)
+    d, a, b = run.day_slices(mk)[-1]
+    start = d.isoformat()
+    _, _, live = run.process(name, mk.cut((a + b) // 2), start, {})
+    assert live and not run.process(name, mk.cut((a + b) // 2), start, {})[0]
+    last = {}
+    rows, trades, _ = run.process(name, mk, start, last)
+    assert len(rows) == 45 + (name == "aktier")
+    assert run.process(name, mk, start, last)[0] == []
+    # De handler, der var lukket midt på dagen, står uændret i dagens endelige liste.
+    final = {(t["bot"], t["sym"], t["ind"], t["ud"], t["netto"]) for t in trades}
+    for v in live.values():
+        assert all((t["bot"], t["sym"], t["ind"], t["ud"], t["netto"]) in final for t in v["handler"])
+
+
+def test_verdict():
+    s = ALL[0]
+    def b(r, days=45, n=20):
+        k = [[str(i), 750 * (1 + r * (i + 1) / days)] for i in range(days)]
+        return dict(afkast=r, kurve=k, handler=n, foer_gebyr=r)
+    bots = lambda *r: {f"{s['id']}-{i+1}": b(x) for i, x in enumerate(r)}
+    assert report.strategy_row(s, bots(.3, -.01, -.02), 0.0)["dom"] == "taber"          # kun 1 af 3 i plus
+    assert report.strategy_row(s, bots(.1, .1, -.02), 0.2)["dom"] == "taber"            # slår ikke kontrollen
+    assert report.strategy_row(s, bots(.1, .1, -.02), 0.0)["dom"] in ("vinder", "foran, kan være held")
+    few = {k: dict(v, kurve=v["kurve"][:10]) for k, v in bots(.1, .1, .1).items()}
+    assert report.strategy_row(s, few, 0.0)["dom"] == "for tidligt"
