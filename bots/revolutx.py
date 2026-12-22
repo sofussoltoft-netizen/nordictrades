@@ -149,12 +149,12 @@ def faste(t, par, kurs, maengde, side, midte, bspread, spread, uro, kurstrin, K,
 
 
 @njit(cache=True)
-def glemte(kt, kpar, kkurs, kmaengde, t, par, kurs, maengde, side, midte, bspread, spread, kurstrin, K, forsinket, glemt, gebyr, dyrere, mindst=GLEMT, over=OVER, start=108000, slut=TRIN - 610):
+def glemte(kt, kpar, kkurs, kmaengde, t, par, kurs, maengde, side, midte, spread, kurstrin, K, forsinket, glemt, gebyr, dyrere, mindst=GLEMT, over=OVER, start=108000, slut=TRIN - 610):
     """Én dag i trin på 0,1 sekund. kt, kpar, kkurs, kmaengde: andres køb, hvert prisniveau for sig, for det er de salgsbud, vi kunne have taget. t, par, kurs, maengde, side: alle handler, der kan ramme vores salg.
-    Vi køber kun, hvis salgsbuddet allerede var glemt, da ordren skulle sendes. Giver det samme som faste()."""
+    Vi køber kun, hvis salgsbuddet allerede var glemt, da ordren skulle sendes, og sælger kun, når nogen faktisk købte dyrere, eller til markedet efter to timer. Giver (saldo, handler, omsat, 0) ligesom faste()."""
     P = midte.shape[0]
     ejer, siden, salg = np.zeros(P), np.zeros(P), np.zeros(P)
-    penge, n, omsat, udnyttet, i, k = K, 0, 0., 0, 0, 0
+    penge, n, omsat, i, k = K, 0, 0., 0, 0
     while i < len(kt) and kt[i] * 10 < start:
         i += 1
     while k < len(t) and t[k] * 10 < start:
@@ -171,9 +171,6 @@ def glemte(kt, kpar, kkurs, kmaengde, t, par, kurs, maengde, side, midte, bsprea
             a = midte[j, g - forsinket] * (1 + (max(over * spread[j, sk], .0002) if g - siden[j] < GLEMT_LEVETID * 5 else 0.))
             if g - siden[j] >= forsinket and (salg[j] <= 0 or salg[j] < a * (1 - TOLERANCE) or salg[j] > a * (1 + 2 * TOLERANCE)):
                 salg[j] = np.ceil(a / kurstrin[j] - 1e-9) * kurstrin[j] if kurstrin[j] > 0 else a
-            if salg[j] > 0 and salg[j] < midte[j, g] * (1 - bspread[j] / 2 - UDNYT):                # vores eget salgsbud er blevet glemt, og andre tager det
-                x = ejer[j] * salg[j]
-                penge += x * (1 - gebyr); omsat += x; ejer[j] = salg[j] = 0.; n += 1; udnyttet += 1
         while i < len(kt) and kt[i] * 10 < g + 1:
             j, graense = kpar[i], kkurs[i] * (1 + mindst)
             if nu < S - 3600 and midte[j, g - forsinket - 1] > graense and midte[j, g - forsinket - glemt] > graense and spread[j, sk] > 0:
@@ -191,7 +188,7 @@ def glemte(kt, kpar, kkurs, kmaengde, t, par, kurs, maengde, side, midte, bsprea
                 if ejer[j] * salg[j] < .05:                                                         # smuler
                     penge += ejer[j] * salg[j] * .99; ejer[j] = salg[j] = 0.
             k += 1
-    return penge, n, omsat, udnyttet
+    return penge, n, omsat, 0
 
 
 # ---------- det, botten ved undervejs (kun ud fra tidligere handler) ----------
@@ -282,7 +279,7 @@ def regn(dag, H, B, kurstrin, saldi):
             if konto in FASTE:
                 r.append(faste(*kolonner(Y), Y[:, 3].copy(), M, bs, sp, ur, trin, K, v[2]))
             else:
-                r.append(glemte(*kolonner(koeb), *kolonner(Y), Y[:, 3].copy(), M, bs, sp, trin, K, *v[2:], *(HURTIG if konto in HURTIGE else (GLEMT, OVER))))
+                r.append(glemte(*kolonner(koeb), *kolonner(Y), Y[:, 3].copy(), M, sp, trin, K, *v[2:], *(HURTIG if konto in HURTIGE else (GLEMT, OVER))))
         saldo, n, omsat, udnyttet = np.array(r, float).mean(0).tolist()
         rows.append(dict(dag=dag, konto=konto, saldo=round(saldo, 4), afkast=round(saldo / K - 1, 6), handler=round(n, 1), omsat=round(omsat, 2), udnyttet=round(udnyttet, 1)))
     return rows

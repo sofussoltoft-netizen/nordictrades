@@ -13,7 +13,7 @@ Tre særskilte forsøg tæller ikke med i ranglisten. Reglerne blev låst 22. de
 - `bots/nasdaq.py`: følger store bevægelser i Nasdaq-100 samme dag, med tre grader af gearing.
 - `bots/short.py`: spiller på fald i aktier, som åbner mindst 50 % oppe.
 - `bots/revolutx.py`: to strategier på Revolut X, faste bud lidt under og over markedet og køb af andres glemte salgsbud, som findes i to udgaver. Kører for sig selv én gang om dagen (`revolutx.yml`), fordi den henter alle handler fra dagen før. Kræver `numba` og `pandas`.
-- `bots/revolutx_live.py`: prøver glemte salgsbud live på de rigtige bud, godt fem timer ad gangen, højst to gange om dagen i to uger (`revolutx_live.yml`).
+- `bots/revolutx_live.py`: prøver glemte salgsbud live på de rigtige bud, godt fem timer ad gangen, højst to gange om dagen i to uger (`revolutx_live.yml`). En vild udgave med egne konti ser på alle par og må også købe de mønter, der har svinget mest det seneste døgn.
 
 GitHub Actions kører `python -m bots.run` op til hvert 15. minut, men GitHub springer ofte kørsler over. Aktiedata kræver secrets `ALPACA_KEY_ID` og `ALPACA_SECRET_KEY`.
 En dag regnes altid forfra ud fra de samme kurser, så en forsinket kørsel ændrer ikke resultatet.

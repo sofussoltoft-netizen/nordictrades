@@ -24,6 +24,10 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        udgave: ["", vild]     # de 56 mest handlede par, og den udgave, der også ser på dagens vildeste mønter
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,7 +36,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -q -r requirements.txt
-      - run: python -m bots.revolutx_live "$MINUTTER"
+      - run: python -m bots.revolutx_live "$MINUTTER" ${{ matrix.udgave }}
         env:
           MINUTTER: ${{ inputs.minutter || '320' }}
       - name: Gem handlerne
@@ -43,7 +47,7 @@ jobs:
             git config user.name "nordictrades-bot"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -qm "Revolut X live $(date -u +%F)"
-            git pull -q --rebase && git push -q
+            for i in 1 2 3 4 5; do git pull -q --rebase && git push -q && break; sleep $((RANDOM % 20 + 5)); done
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/bots.yml/dispatches" -f ref=main     # opdater hjemmesiden
           fi
         env:

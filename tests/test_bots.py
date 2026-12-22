@@ -342,7 +342,7 @@ def glemte_dag(koeb, handler=(), maade=revolutx.NORMAL, slut=3000, regel=()):
     m = np.full((1, revolutx.TRIN), 100., np.float32)
     m[0, FRA + 1000:] = 101
     nul = lambda y: np.zeros(len(y), int)
-    return revolutx.glemte((FRA + k[:, 0]) / 10 + .01, nul(k), k[:, 1], k[:, 2], (FRA + x[:, 0]) / 10 + .01, nul(x), x[:, 1], x[:, 2], x[:, 3], m, np.array([.0002]), np.full((1, revolutx.S), .002),
+    return revolutx.glemte((FRA + k[:, 0]) / 10 + .01, nul(k), k[:, 1], k[:, 2], (FRA + x[:, 0]) / 10 + .01, nul(x), x[:, 1], x[:, 2], x[:, 3], m, np.full((1, revolutx.S), .002),
                            np.array([0.]), 145., *maade[1:], *regel, slut=FRA + slut)
 
 
@@ -369,6 +369,12 @@ def test_glemte_quick_version_sells_in_the_middle():
     koeb, handler, v = [(1020, 100.1, 10)], [(1100, 101.1, 10, 1)], 145 / 4
     assert glemte_dag(koeb, handler)[0] < glemte_dag(koeb, handler, regel=revolutx.HURTIG)[0] == pytest.approx(145 - v * 1.0009 + v / 100.1 * 101 * 1.0002)
     assert glemte_dag([(1020, 100.65, 10)])[1] == 2 and glemte_dag([(1020, 100.65, 10)], regel=revolutx.HURTIG)[1] == 0
+
+
+def test_glemte_only_sells_to_a_real_buyer():
+    # Kursen står 1 % over vores købspris, men ingen køber dyrere end vores bud: først solgt til markedet, når dagen er slut.
+    for handler in ([], [(1100, 101.1, 10, 1)], [(1100, 101.5, 10, -1)]):
+        assert glemte_dag([(1020, 100.1, 10)], handler) == glemte_dag([(1020, 100.1, 10)])
 
 
 def test_glemte_sells_everything_at_the_end():
@@ -445,7 +451,7 @@ class Boers:
     def __init__(self, monkeypatch, glemt=8, koeb=()):
         self.nu, self.glemt, self.koeb = 1.8e9, glemt, koeb
         self.start = self.nu
-        for navn in ("bud", "bog", "koeb_siden"):
+        for navn in ("bud", "bog", "handler_siden"):
             monkeypatch.setattr(revolutx_live, navn, getattr(self, navn))
         monkeypatch.setattr(revolutx_live, "time", self)
         monkeypatch.setattr(revolutx_live, "VARM", 150)
@@ -469,7 +475,7 @@ class Boers:
         self.nu += 1
         return [(self.aaa()[1], 10.), (110., 5.)]
 
-    def koeb_siden(self, ms):
+    def handler_siden(self, ms, sider=10):
         self.nu += 1
         return [(self.start + t, p, kurs, 10.) for t, p, kurs in self.koeb if ms / 1000 < self.start + t <= self.nu]
 
@@ -510,6 +516,18 @@ def test_live_sells_everything_at_the_end(monkeypatch):
     assert not k.ejer and k.handler[0]["maade"] == "tid" and k.penge == pytest.approx(725 - v * 1.0009 + v / 100.2 / 1.0005 * 100.8 * (1 - revolutx.TAKER))
 
 
+@pytest.mark.parametrize("sving,handler,koebt", [(.2, 5, True), (.1, 5, False), (.2, 4, False)])
+def test_live_wild_coins(monkeypatch, sving, handler, koebt):
+    # Et par uden for de mest handlede købes kun, når mønten har svinget nok på Binance, og parret har haft fem køb og fem salg på tre timer.
+    monkeypatch.setattr(revolutx, "ANTAL", 0)
+    b, k = Boers(monkeypatch), revolutx_live.Konto("a", 145., mindst=.004, over=0.)
+    monkeypatch.setattr(b, "handler_siden", lambda ms, sider=10: [(b.start - 60, "AAA/USD", 100., x) for x in (1., -1.) for _ in range(handler)] if sider > 10 else [])
+    monkeypatch.setattr(revolutx_live, "handler_siden", b.handler_siden)
+    v = revolutx_live.Vilde(["AAA/USD"], type("T", (), dict(seneste=(0., {"AAA": sving}))))
+    revolutx_live.koer(["AAA/USD"], np.array([.01]), [k], 5, b, v)
+    assert bool(k.handler) == koebt
+
+
 def test_live_waits_for_fresh_prices(monkeypatch):
     b, k = Boers(monkeypatch), revolutx_live.Konto("a", 145.)
     monkeypatch.setattr(Boers, "seneste", property(lambda self: (self.nu - 10, {})))
@@ -517,11 +535,11 @@ def test_live_waits_for_fresh_prices(monkeypatch):
 
 
 def test_live_accounts(tmp_path, monkeypatch):
-    monkeypatch.setattr(revolutx_live, "vaelg", lambda dag: (["AAA/USD"], np.array([.01])))
-    monkeypatch.setattr(revolutx_live, "Binance", lambda moenter: type("T", (), dict(start=lambda self: None))())
+    monkeypatch.setattr(revolutx_live, "vaelg", lambda dag, alle: (["AAA/USD"], np.array([.01])))
+    monkeypatch.setattr(revolutx_live, "Binance", lambda moenter, *a: type("T", (), dict(start=lambda self: None))())
     kaldt = []
 
-    def koer(par, trin, konti, minutter, kurser):
+    def koer(par, trin, konti, minutter, kurser, vilde):
         kaldt.append(konti[0].start)
         for k in konti:
             k.penge *= 1.01
@@ -536,3 +554,8 @@ def test_live_accounts(tmp_path, monkeypatch):
     d = revolutx_live.site_data(*revolutx_live.laes(tmp_path))
     assert d["gange"] == 2 and d["timer"] == 2 and (d["set"], d["naaet"]) == (14, 12) and d["konti"][0]["afkast"] == pytest.approx(.0201, abs=1e-5) and d["konti"][7]["handler"] == 2 and len(d["handler"]) == 2
     assert revolutx_live.site_data([], [])["konti"][2]["saldo"] == 725.
+    # Den vilde udgave har egne konti og egne filer.
+    revolutx_live.main(60, tmp_path, datetime.fromisoformat("2026-12-23T05:20+00:00"), vild=True)
+    v = revolutx_live.site_data(*revolutx_live.laes(tmp_path, vild=True), vild=True)
+    assert kaldt[2:] == [145.] and v["gange"] == 1 and [k["id"] for k in v["konti"]] == ["vild-1", "vild-2", "vild-3", "vild-4"] and len(v["handler"]) == 1
+    assert revolutx_live.site_data(*revolutx_live.laes(tmp_path)) == d
