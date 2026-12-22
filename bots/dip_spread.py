@@ -52,11 +52,11 @@ def main():
     y = np.array([date.fromordinal(int(q)).year for q in X["dag"][z]])
     rng = np.random.default_rng(3)
     med = lambda a: " ".join("%.2f" % q for q in np.nanpercentile(a, (25, 50, 75))) if np.isfinite(a).any() else "-"
-    for ln, a, b in (("30-100t", 3e4, 1e5), ("100-300t", 1e5, 3e5), ("0,3-1 mio", 3e5, 1e6), ("1-3 mio", 1e6, 3e6), ("3-10 mio", 3e6, 1e7)):
+    for ln, a, b in (("30-100t", 3e4, 1e5), ("100-300t", 1e5, 3e5), ("0,3-1 mio", 3e5, 1e6), ("1-3 mio", 1e6, 3e6)):
         for an, a1, b1 in (("4-9%", .04, .09), (">9%", .09, 9)):
             for pn, y0, y1 in (("2016-20", 2016, 2020), ("2021-23", 2021, 2023)):
                 q = z[(X["oms"][z] >= a) & (X["oms"][z] < b) & (X["atr"][z] >= a1) & (X["atr"][z] < b1) & (y >= y0) & (y <= y1)]
-                q = rng.choice(q, 40, replace=False)
+                q = rng.choice(q, 25, replace=False)
                 J = [(int(X["dag"][i]), navne[int(X["nr"][i])], float(gr[i]), float(X["luk"][i])) for i in q]
                 with H.ThreadPoolExecutor(8) as ex:
                     R = np.array(list(ex.map(maal, J)), float)
