@@ -19,12 +19,12 @@ jobs:
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
       - uses: actions/cache/restore@v4
         with:
-          path: revxdata
-          key: revxA-${{ github.run_id }}
-          restore-keys: revxA-
+          path: smaadata
+          key: smaadata-${{ github.run_id }}
+          restore-keys: smaadata-
       - uses: actions/cache/restore@v4
         with:
-          path: revxdata
-          key: revxB-${{ github.run_id }}
-          restore-keys: revxB-
-      - run: FASE=valg python -m bots.revx9 | grep -E 'VALGT|KONTO valg'
+          path: tynddata
+          key: tynddata-${{ github.run_id }}
+          restore-keys: tynddata-
+      - run: python -m bots.tynd_test
