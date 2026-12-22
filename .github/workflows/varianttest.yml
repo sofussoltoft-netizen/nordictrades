@@ -17,4 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: MIN=140 python -W ignore -m bots.revolutx_live_prove3
+      - run: HURTIG=1 MIN=12 python -W ignore -m bots.revolutx_live_prove3

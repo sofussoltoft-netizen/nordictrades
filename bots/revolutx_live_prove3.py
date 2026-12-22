@@ -8,6 +8,7 @@ import numpy as np
 from . import revolutx_ny as rx, revolutx_live3 as lv
 
 lv.START, lv.STOP = "2026-01-01", 300
+if os.environ.get("HURTIG"): lv.VARM, lv.STOP = 240, 60                                                 # kort prøve af, om alt virker
 ud = Path("/tmp/live"); ud.mkdir(exist_ok=True); t0 = time.time(); tael, sete, hoeje, M, EFTER = {}, [], [], {}, (60, 300, 900, 1800, 3600)
 bud, bog, koeb, nyt = lv.bud, lv.bog, lv.handler_siden, lv.Marked.nyt
 
