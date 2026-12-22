@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import pytest
 
-from bots import config as C, data, report, run
+from bots import config as C, data, report, run, short
 from bots.engine import run_day
 from bots.strategies import ALL
 
@@ -177,3 +177,56 @@ def test_limit_target_not_same_bar_but_stop_is():
     assert tr[0]["aarsag"] == "stop" and tr[0]["salg"] == pytest.approx(97)
     want = 250 / 100 * 97 * (1 - C.CRYPTO_SLIP["BTC"] - C.STOP_EXTRA_SLIP) * (1 - C.CRYPTO_FEE) - 250
     assert tr[0]["netto"] == pytest.approx(want, abs=1e-3)                # stop koster fuldt gebyr
+
+
+# ---------- short-forsøget ----------
+
+def pump(px=5.0, vol=1e5):
+    """Åbner i 5, stiger til 6,5 og falder derefter jævnt til 4."""
+    c = np.r_[np.full(66, px), np.linspace(px, 1.3 * px, 12), np.linspace(1.3 * px, .8 * px, 66)]
+    o = np.r_[px, c[:-1]]
+    return np.stack([o, np.maximum(o, c), np.minimum(o, c), c, np.full(144, vol)], 1)
+
+
+def test_short_trade_and_no_lookahead():
+    a = pump()
+    t, = short.day_trades({"AAA": (.6, 1e7)}, {"AAA": a})
+    assert t["aarsag"] == "dagen slut" and t["ud"] == 143 and t["koeb"] < t["salg"]
+    b = a.copy()
+    b[t["ind"]:, :4] = 99                      # det, der sker efter signalet, må ikke ændre signalet
+    assert short.signal(b, 143) == t["ind"] == short.signal(a, 143)
+    assert short.day_trades({"AAA": (.6, 1e7)}, {"AAA": pump(vol=100)}) == []      # for lidt handel før åbning
+
+
+def test_short_stop_and_costs():
+    a = pump()
+    k = short.signal(a, 143)
+    a[k + 5:, :4] = a[k, 0] * 2
+    t, = short.day_trades({"AAA": (.6, 1e7)}, {"AAA": a})
+    assert t["aarsag"] == "stop" and t["koeb"] == pytest.approx(a[k, 0] * 2 * 1.02)
+    g, n = short.result(t, 375, 0)
+    assert n < g < -375 * .9
+    assert short.result(t, 375, .05)[1] == pytest.approx(n - 375 * .05)
+
+
+def test_short_half_day():
+    a = pump()
+    t, = short.day_trades({"AAA": (.6, 1e7)}, {"AAA": a}, last=107)      # lukker kl. 13
+    assert t["ud"] == 107 and t["koeb"] == pytest.approx(a[107, 3])
+
+
+def test_short_accounts():
+    t = dict(dag="2026-12-23", sym="AAA", ind="1", ud="2", salg="5.0", koeb="4.0", omsaetning="1e7", aarsag="dagen slut")
+    acc = short.accounts(["2026-12-23", "2026-12-24"], [t])
+    end = [acc[b][0][-1][1] for b in short.LOANS]
+    assert end[0] > end[1] > end[2] and end[0] > C.START_CAPITAL
+    assert len(acc["short-1"][0]) == 2
+
+
+def test_short_events_known_at_open():
+    days = [f"2026-11-{d:02d}" for d in range(2, 21)]
+    b = [dict(t=d + "T05:00:00Z", o=5, h=5, l=5, c=5, v=1e5) for d in days]
+    b[-1].update(o=8, c=1)
+    ev = short.find_events({"AAA": b}, {"AAA": b}, days[-1])
+    assert ev["AAA"][0] == pytest.approx(.6)
+    assert short.find_events({"AAA": b}, {"AAA": b}, days[-2]) == {}
