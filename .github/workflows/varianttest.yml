@@ -19,20 +19,7 @@ jobs:
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
       - uses: actions/cache/restore@v4
         with:
-          path: smaadata
-          key: smaadata-${{ github.run_id }}
-          restore-keys: smaadata-
-      - uses: actions/cache/restore@v4
-        with:
-          path: urodata
-          key: urodata-${{ github.run_id }}
-          restore-keys: urodata-
-      - run: python -m bots.uro_hent && python -m bots.uro
-        env:
-          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: urodata
-          key: urodata-${{ github.run_id }}
+          path: cfddata
+          key: cfddata-${{ github.run_id }}
+          restore-keys: cfddata-
+      - run: python -m bots.tid4
