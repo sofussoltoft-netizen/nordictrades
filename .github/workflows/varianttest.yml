@@ -22,7 +22,7 @@ jobs:
           path: smaadata
           key: smaadata-${{ github.run_id }}
           restore-keys: smaadata-
-      - run: python -m bots.smaa_hent
+      - run: python -c "from bots.regnskab import hent; hent()"
         env:
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
@@ -31,4 +31,4 @@ jobs:
         with:
           path: smaadata
           key: smaadata-${{ github.run_id }}
-      - run: python -m bots.smaa_test
+      - run: python -m bots.regnskab
