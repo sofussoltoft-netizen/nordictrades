@@ -17,9 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: DAGE=2026-01-24,2026-02-17,2026-03-22,2026-04-24,2026-05-28,2026-06-27,2026-07-14,2026-07-30,2026-08-12,2026-08-30,2026-09-10,2026-09-25,2026-10-14,2026-10-29,2026-11-09,2026-11-27,2026-12-07,2026-12-09,2026-12-11,2026-12-13,2026-12-15,2026-12-17,2026-12-19,2026-12-21 python -W ignore -m bots.revx_fut_hent
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: revxdata
-          key: revx4-${{ github.run_id }}
+      - run: python -W ignore -m bots.revx_ref_pilot
