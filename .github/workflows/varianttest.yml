@@ -31,4 +31,4 @@ jobs:
         with:
           path: smaadata
           key: smaadata-${{ github.run_id }}
-      - run: echo hentet
+      - run: python -m bots.billig
