@@ -20,6 +20,6 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxP-${{ github.run_id }}
-          restore-keys: revxP-
+          key: revxR-${{ github.run_id }}
+          restore-keys: revxR-
       - run: python -W ignore -m bots.evig_test
