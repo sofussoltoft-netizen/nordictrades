@@ -9,7 +9,7 @@ from . import revolutx as rx, revolutx_live as lv
 
 lv.START, lv.STOP = "2026-01-01", 300
 ud = Path("/tmp/live"); ud.mkdir(exist_ok=True); t0 = time.time(); tael, sete, M, EFTER = {}, [], {}, (60, 300, 900, 1800, 3600)
-bud, bog, koeb, nyt = lv.bud, lv.bog, lv.koeb_siden, lv.Marked.nyt
+bud, bog, koeb, nyt, VILD = lv.bud, lv.bog, lv.handler_siden, lv.Marked.nyt, bool(os.environ.get('VILD'))
 
 
 def tid(navn, a, n):
@@ -36,14 +36,26 @@ def bog2(par):
     sete.append(dict(t=a, par=par, ask=ask, fordel=m / ask - 1, h=h, bud=b / m - 1, usd=[round(p * q, 1) for p, q in r if p <= ask * (1 + 1e-6)], naeste=[round(100 * (m / p - 1), 2) for p, q in r[:4]], slut=None, efter={})); return r
 
 
-def koeb2(ms):
-    a = time.time(); r = koeb(ms); tid("koeb_siden", a, len(r)); return r
+def koeb2(ms, sider=10):
+    a = time.time(); r = koeb(ms, sider); tid("handler, tre timer" if sider > 10 else "handler_siden", a, len(r)); return r
 
 
-lv.bud, lv.bog, lv.koeb_siden, lv.Marked.nyt = bud2, bog2, koeb2, nyt2
-lv.main(float(os.environ.get("MIN", "35")), ud)
+lv.bud, lv.bog, lv.handler_siden, lv.Marked.nyt = bud2, bog2, koeb2, nyt2
+maa, VED = lv.Vilde.maa, []
+
+
+def maa2(self, t):
+    r = maa(self, t)
+    if not VED or t - VED[-1][0] > 600:
+        v = {m: self.sving.seneste[1].get(m, 0.) for m in self.moenter}; VED.append((t, len(self.moenter), sum(x >= lv.UDSVING for x in v.values()), int(r[rx.ANTAL:].sum()), sorted(((round(100 * x), m) for m, x in v.items()), reverse=True)[:12]))
+    return r
+
+
+lv.Vilde.maa = maa2
+lv.main(float(os.environ.get("MIN", "35")), ud, vild=VILD)
 print("LV kald, sekunder pr. kald, svar pr. kald:", {k: (n, round(s / n, 2), round(m / n, 1)) for k, (n, s, m) in tael.items()}, "| sek. i alt", round(time.time() - t0))
-for r in csv.DictReader((ud / "revolutx_live_gange.csv").open()):
+for t, a, b, c, d in VED: print("LV", time.strftime("%H:%M", time.gmtime(t)), a, "par,", b, "mønter har svinget nok,", c, "ekstra par må købes | mest:", d)
+for r in csv.DictReader((ud / lv.FILER[VILD][0]).open()):
     print("LV", r)
 print("LV glemte salgsbud set:", len(sete), "| lå der stadig i ordrebogen:", sum(bool(e["usd"]) for e in sete), "| USD i dem: 10/25/50/75/90 %:", " ".join("%.0f" % x for x in np.percentile([sum(e["usd"]) for e in sete if e["usd"]] or [0], (10, 25, 50, 75, 90))),
       "| lå der median %.0f s" % np.median([(e["slut"] or time.time()) - e["t"] for e in sete] or [0]))
@@ -53,6 +65,6 @@ for s in EFTER:
 for e in sete[:150]:
     print("LV", time.strftime("%H:%M:%S", time.gmtime(e["t"])), "%-12s %+.2f%% under Binance, halvt spread %.2f%%, bedste købsbud %+.2f%% mod Binance | i bogen %s USD, de billigste ligger %s %% under Binance | væk efter %s s" % (
         e["par"], 100 * e["fordel"], 100 * e["h"], 100 * e["bud"], e["usd"], [float(x) for x in e["naeste"]], round(e["slut"] - e["t"]) if e["slut"] else "over %d" % (time.time() - e["t"])))
-f = ud / "revolutx_live.csv"
+f = ud / lv.FILER[VILD][1]
 for r in csv.DictReader(f.open()) if f.exists() else ():
     print("LV", r["konto"], r["par"], "købt", time.strftime("%H:%M:%S", time.gmtime(int(r["koebt"]))), r["koebskurs"], "for", r["beloeb"], "solgt", time.strftime("%H:%M:%S", time.gmtime(int(r["solgt"]))), r["salgskurs"], "%+.2f%%" % (100 * float(r["resultat"])), r["maade"])

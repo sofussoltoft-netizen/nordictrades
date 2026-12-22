@@ -3,7 +3,9 @@
 Her er alle glemte salgsbud med, også dem ingen andre nåede at købe, og botten får kun det, der stadig ligger i ordrebogen, når dens ordre ville være nået frem.
 Når botten vil sælge, sætter den mønten til salg med et fast bud. Det tæller som solgt, når nogen byder så meget, eller når nogen faktisk køber dyrere.
 
-    python -m bots.revolutx_live [minutter]
+Den vilde udgave har sine egne konti. Den ser på alle par og må også købe mønter uden for de mest handlede, når de har svinget mindst 15 % på et døgn.
+
+    python -m bots.revolutx_live [minutter] [vild]
 
 Forsøget kører højst to gange om dagen i to uger. Kurserne gemmes ikke, kun bottens egne handler.
 """
@@ -23,15 +25,19 @@ from . import revolutx as rx
 
 START, SLUT = "2026-12-23", "2027-01-06"
 GANGE, MELLEMRUM = 2, 6.5                             # højst så mange gange pr. døgn, og mindst så mange timer fra start til start
-# startkapital i USD; andel af vores salg, andre tager; gebyr på faste bud; så meget dyrere køber vi; et billede (ca. et sekund) langsommere; så langt under Binance skal salgsbuddet ligge; salg over midten
-KONTI = {f"live-{i}": v + regel for i, (regel, v) in enumerate(((regel, v) for regel in ((rx.GLEMT, rx.OVER), rx.HURTIG)
-                                                                for v in ((145., 0., 0., 0., False), (145., .8, .0009, .0005, True), (725., 0., 0., 0., False), (725., .8, .0009, .0005, True))), 1)}
+# startkapital i USD; andel af vores salg, andre tager; gebyr på faste bud; så meget dyrere køber vi; et billede (ca. et sekund) langsommere
+VILKAAR = ((145., 0., 0., 0., False), (145., .8, .0009, .0005, True), (725., 0., 0., 0., False), (725., .8, .0009, .0005, True))
+# og så langt under Binance skal salgsbuddet ligge; salg over midten
+KONTI = {f"live-{i}": v + regel for i, (regel, v) in enumerate(((regel, v) for regel in ((rx.GLEMT, rx.OVER), rx.HURTIG) for v in VILKAAR), 1)}
+VILDE = {f"vild-{i}": v + rx.HURTIG for i, v in enumerate(VILKAAR, 1)}
+UDSVING, HANDLET = .15, 5                             # de vilde mønter: højeste kurs mod laveste det seneste døgn på Binance, og så mange køb og salg skal parret have haft på tre timer
 STORE = ("BTC", "ETH", "SOL", "XRP")                  # viser, hvad USDT er værd i dollar og euro
 VARM, STOP = 600, 1800                                # sekunder: først måles parrenes normale spread, og til sidst købes der ikke mere
 HUSK = 10800                                          # normalt spread og skævhed måles over de seneste tre timer
-BINANCE = "https://data-api.binance.vision/api/v3/ticker/bookTicker"
+BINANCE = "https://data-api.binance.vision/api/v3/ticker/"
 KOL = ["konto", "par", "koebt", "koebskurs", "beloeb", "solgt", "salgskurs", "resultat", "maade"]
 KOL_GANGE = ["start", "minutter", "konto", "saldo", "afkast", "handler", "set", "naaet"]
+FILER = ("revolutx_live_gange.csv", "revolutx_live.csv"), ("revolutx_vild_gange.csv", "revolutx_vild.csv")
 
 
 # ---------- hentning ----------
@@ -49,53 +55,63 @@ def bog(par):
     return sorted((float(x["price"]), float(x["quantity"])) for x in r["data"]["asks"])
 
 
-def koeb_siden(ms):
-    """Andres køb på alle par siden et tidspunkt: [(tid, par, kurs, mængde)]."""
+def handler_siden(ms, sider=10):
+    """Andres handler på alle par siden et tidspunkt: [(tid, par, kurs, mængde)]. Mængden er negativ, når nogen solgte."""
     q, ud = dict(start_date=ms, end_date=int(time.time() * 1000), limit=100), []
-    for _ in range(10):
+    for _ in range(sider):
         r = rx.revolut("/trades/all", **q)
-        ud += [(x["timestamp"] / 1000, x["symbol"].replace("-", "/"), float(x["price"]), float(x["quantity"])) for x in r.get("data", []) if x["side"] == "buy"]
+        ud += [(x["timestamp"] / 1000, x["symbol"].replace("-", "/"), float(x["price"]), float(x["quantity"]) * (1 if x["side"] == "buy" else -1)) for x in r.get("data", [])]
         q["cursor"] = (r.get("metadata") or {}).get("next_cursor")
         if not q["cursor"] or not r.get("data"):
             break
     return sorted(ud)
 
 
+def _binance(sti, moenter, **q):
+    u = BINANCE + sti + "?" + urllib.parse.urlencode(q | ({"symbols": json.dumps([m + "USDT" for m in moenter], separators=(",", ":"))} if moenter else {}))
+    with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as r:
+        return {x["symbol"][:-4]: x for x in json.load(r) if x["symbol"].endswith("USDT")}
+
+
 def binance(moenter=None):
     """{mønt: midterkurs i USDT}."""
-    u = BINANCE + ("?" + urllib.parse.urlencode({"symbols": json.dumps([m + "USDT" for m in moenter], separators=(",", ":"))}) if moenter else "")
-    with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as r:
-        return {x["symbol"][:-4]: (float(x["bidPrice"]) + float(x["askPrice"])) / 2 for x in json.load(r) if x["symbol"].endswith("USDT") and float(x["bidPrice"]) > 0}
+    return {m: (float(x["bidPrice"]) + float(x["askPrice"])) / 2 for m, x in _binance("bookTicker", moenter).items() if float(x["bidPrice"]) > 0}
+
+
+def udsving(moenter):
+    """{mønt: højeste kurs mod laveste de seneste 24 timer, .15 er 15 %}."""
+    return {m: float(x["highPrice"]) / float(x["lowPrice"]) - 1 for m, x in _binance("24hr", moenter, type="MINI").items() if float(x["lowPrice"]) > 0}
 
 
 class Binance(threading.Thread):
-    """Henter Binances kurser hvert sekund ved siden af, så de to børsers kurser er lige friske."""
+    """Henter noget fra Binance ved siden af, normalt kurserne hvert sekund, så de to børsers kurser er lige friske."""
 
-    def __init__(self, moenter):
+    def __init__(self, moenter, hent=binance, hvert=1):
         super().__init__(daemon=True)
-        self.moenter, self.seneste = moenter, (0., {})
+        self.moenter, self.hent, self.hvert, self.seneste = moenter, hent, hvert, (0., {})
 
     def run(self):
         while True:
             a = time.time()
             try:
-                k = binance(self.moenter)
+                k = self.hent(self.moenter)
                 self.seneste = (a + time.time()) / 2, k
             except (OSError, ValueError):
                 pass
-            time.sleep(max(0, a + 1 - time.time()))
+            time.sleep(max(0, a + self.hvert - time.time()))
 
 
-def vaelg(dag):
-    """De mest handlede par de foregående 30 dage, som også findes på Binance, og deres mindste kurstrin. Kun de 130 mest handlede det seneste døgn undersøges."""
+def vaelg(dag, alle=False):
+    """De mest handlede par de foregående 30 dage, som også findes på Binance, og deres mindste kurstrin. Kun de 130 mest handlede det seneste døgn undersøges. alle: resten af parrene kommer bagefter."""
     P = rx.revolut("/configuration/pairs")
     P = P.get("data", P)
     r = rx.revolut("/tickers")
     doegn = {x["symbol"].replace("-", "/"): float(x.get("quote_volume_24h") or 0) * (1.1 if x["symbol"].endswith("EUR") else 1) for x in (r.get("data", r) if isinstance(r, dict) else r)}
     paa_binance = set(binance())
     L = [p for p in P if p.split("/")[0] in paa_binance and p.split("/")[0] not in rx.UDELADT and p.split("/")[-1] in ("USD", "EUR")]
-    L = sorted(L, key=lambda p: -doegn.get(p, 0))[:130]
-    L = sorted(L, key=lambda p: -rx.omsaetning(p, dag))[:rx.ANTAL]
+    top = sorted(L, key=lambda p: -doegn.get(p, 0))[:130]
+    top = sorted(top, key=lambda p: -rx.omsaetning(p, dag))[:rx.ANTAL]
+    L = top + [p for p in L if alle and p not in top]
     return L, np.array([float(P[p]["quote_step"]) for p in L])
 
 
@@ -104,8 +120,8 @@ def vaelg(dag):
 class Marked:
     """Hvad mønten burde koste på Revolut X: Binances kurs i parrets valuta, plus parrets normale skævhed. Alt måles kun bagud."""
 
-    def __init__(self, par, plads=40000):
-        self.par, self.n = [p.split("/") for p in par], 0
+    def __init__(self, par, mindst=rx.GLEMT, bredest=.01, plads=40000):
+        self.par, self.mindst, self.bredest, self.n = [p.split("/") for p in par], mindst, bredest, 0
         self.skaevhed, self.spread = np.full((plads, len(par)), np.nan), np.full((plads, len(par)), np.nan)
         self.skaev, self.h = np.full(len(par), np.nan), np.full(len(par), np.nan)
         self.basis = {v: deque(maxlen=61) for v in ("USD", "EUR")}
@@ -125,8 +141,25 @@ class Marked:
         self.skaevhed[self.n], self.spread[self.n] = midt / F - 1, (ask - bid) / midt / 2
         self.n += 1
         M = F * (1 + self.skaev)
-        glemt = (ask * (1 + rx.GLEMT) < M) & (np.abs(self.skaev) < .01) & (self.h > .0003) & (self.h < .01) & (ask > bid)
+        glemt = (ask * (1 + self.mindst) < M) & (np.abs(self.skaev) < .01) & (self.h > .0003) & (self.h < self.bredest) & (ask > bid)
         return M, self.h, glemt, bid, ask
+
+
+class Vilde:
+    """Hvilke par må den vilde udgave købe? De mest handlede ligesom ellers, og alle andre, når mønten svinger voldsomt, og parret er handlet nok til, at dets normale spread er til at stole på."""
+
+    def __init__(self, par, sving):
+        self.moenter, self.nr, self.sving = [p.split("/")[0] for p in par], {p: j for j, p in enumerate(par)}, sving
+        self.handlet = [(deque(maxlen=HANDLET), deque(maxlen=HANDLET)) for _ in par]                # tidspunkter for de seneste salg og køb
+
+    def handel(self, t, par, maengde):
+        if par in self.nr:
+            self.handlet[self.nr[par]][maengde > 0].append(t)
+
+    def maa(self, t):
+        vild = np.array([self.sving.seneste[1].get(m, 0.) for m in self.moenter]) >= UDSVING
+        nok = np.array([all(len(x) == HANDLET and x[0] > t - HUSK for x in to) for to in self.handlet])
+        return vild & nok | (np.arange(len(vild)) < rx.ANTAL)
 
 
 class Konto:
@@ -180,9 +213,12 @@ class Konto:
             self._solgt(j, t, min(e["antal"], maengde), a[-1], self.gebyr, "fast")
 
 
-def koer(par, trin, konti, minutter, kurser):
-    """Én gang. kurser: tråden med Binances kurser. Giver (sekunder, antal glemte salgsbud set, antal der stadig lå der)."""
-    m, start, set_, naaet = Marked(par), time.time(), 0, 0
+def koer(par, trin, konti, minutter, kurser, vilde=None):
+    """Én gang. kurser: tråden med Binances kurser. vilde: se klassen. Giver (sekunder, antal glemte salgsbud set, antal der stadig lå der)."""
+    m, start, set_, naaet = Marked(par, min(k.mindst for k in konti), .02 if vilde else .01), time.time(), 0, 0
+    if vilde:
+        for u, p, _, maengde in handler_siden(int((start - HUSK) * 1000), sider=250):
+            vilde.handel(u, p, maengde)
     slut, foer, vent, hentet, n = start + 60 * minutter, np.zeros(len(par), bool), {}, start, 0
     M = h = kendt = np.full(len(par), np.nan)
     nr = {p: j for j, p in enumerate(par)}
@@ -193,6 +229,8 @@ def koer(par, trin, konti, minutter, kurser):
                 foer[:] = False
                 continue                                                                            # uden friske kurser gør botten ingenting
             M, h, glemt, bid, ask = m.nyt(B, kurser.seneste[1])
+            if vilde:
+                glemt &= vilde.maa(t)
             kendt = np.where(np.isfinite(bid), bid, kendt)
             n += 1
             for k in konti:
@@ -219,10 +257,12 @@ def koer(par, trin, konti, minutter, kurser):
             foer = glemt
             if n % 10 == 0:
                 til = time.time()
-                if any(k.ejer for k in konti):
-                    for u, p, kurs, maengde in koeb_siden(int(hentet * 1000)):
-                        for k in konti:
-                            if p in nr and hentet < u <= til:
+                if vilde or any(k.ejer for k in konti):
+                    for u, p, kurs, maengde in handler_siden(int(hentet * 1000)):
+                        if p in nr and hentet < u <= til:
+                            if vilde:
+                                vilde.handel(u, p, maengde)
+                            for k in konti if maengde > 0 else ():
                                 k.handel(nr[p], u, kurs, maengde)
                 hentet = til
         except (RuntimeError, OSError, KeyError, ValueError) as e:
@@ -235,49 +275,54 @@ def koer(par, trin, konti, minutter, kurser):
 
 # ---------- regnskabet ----------
 
-def laes(data=rx.DATA):
+def laes(data=rx.DATA, vild=False):
     ud = []
-    for navn in ("revolutx_live_gange.csv", "revolutx_live.csv"):
+    for navn in FILER[vild]:
         f = data / navn
         ud.append(list(csv.DictReader(f.open())) if f.exists() else [])
     return ud
 
 
-def main(minutter=320., data=rx.DATA, nu=None):
-    gange, _ = laes(data)
+def main(minutter=320., data=rx.DATA, nu=None, vild=False):
+    gange, _ = laes(data, vild)
     nu = nu or datetime.now(timezone.utc)
     dag, starter = str(nu.date()), sorted({r["start"] for r in gange})
     if not START <= dag <= SLUT or sum(s[:10] == dag for s in starter) >= GANGE or starter and nu - datetime.fromisoformat(starter[-1]) < timedelta(hours=MELLEMRUM):
         print("revolutx_live: kører ikke nu")
         return
-    saldi = {k: v[0] for k, v in KONTI.items()} | {r["konto"]: float(r["saldo"]) for r in gange}
-    par, trin = vaelg(dag)
-    kurser = Binance(sorted({p.split("/")[0] for p in par} | {*STORE}))
+    regler = VILDE if vild else KONTI
+    saldi = {k: v[0] for k, v in regler.items()} | {r["konto"]: float(r["saldo"]) for r in gange}
+    par, trin = vaelg(dag, vild)
+    moenter = sorted({p.split("/")[0] for p in par} | {*STORE})
+    kurser, sving = Binance(moenter), Binance(moenter, udsving, 60)
     kurser.start()
-    konti = [Konto(k, saldi[k], *v[1:], froe=int(nu.timestamp())) for k, v in KONTI.items()]
-    sek, set_, naaet = koer(par, trin, konti, minutter, kurser)
-    for navn, kol, rows in (("revolutx_live_gange.csv", KOL_GANGE, [dict(start=nu.strftime("%Y-%m-%dT%H:%MZ"), minutter=round(sek / 60), konto=k.navn, saldo=round(k.penge, 4), afkast=round(k.penge / k.start - 1, 6), handler=len(k.handler), set=set_, naaet=naaet) for k in konti]),
-                            ("revolutx_live.csv", KOL, [dict(h, par=par[h["j"]], koebskurs=f"{h['koebskurs']:.8g}", salgskurs=f"{h['salgskurs']:.8g}") for k in konti for h in k.handler])):
+    if vild:
+        sving.start()
+    konti = [Konto(k, saldi[k], *v[1:], froe=int(nu.timestamp())) for k, v in regler.items()]
+    sek, set_, naaet = koer(par, trin, konti, minutter, kurser, Vilde(par, sving) if vild else None)
+    for navn, kol, rows in ((FILER[vild][0], KOL_GANGE, [dict(start=nu.strftime("%Y-%m-%dT%H:%MZ"), minutter=round(sek / 60), konto=k.navn, saldo=round(k.penge, 4), afkast=round(k.penge / k.start - 1, 6), handler=len(k.handler), set=set_, naaet=naaet) for k in konti]),
+                            (FILER[vild][1], KOL, [dict(h, par=par[h["j"]], koebskurs=f"{h['koebskurs']:.8g}", salgskurs=f"{h['salgskurs']:.8g}") for k in konti for h in k.handler])):
         ny = not (data / navn).exists()
         with (data / navn).open("a", newline="") as f:
             w = csv.DictWriter(f, kol, lineterminator="\n", extrasaction="ignore")
             if ny:
                 w.writeheader()
             w.writerows(rows)
-    print("revolutx_live", round(sek / 60), "minutter,", set_, "glemte salgsbud,", naaet, "lå der stadig |", " ".join(f"{k.navn} {100 * (k.penge / k.start - 1):+.2f}% ({len(k.handler)})" for k in konti))
+    print("revolutx_live", "vild," * vild, round(sek / 60), "minutter,", set_, "glemte salgsbud,", naaet, "lå der stadig |", " ".join(f"{k.navn} {100 * (k.penge / k.start - 1):+.2f}% ({len(k.handler)})" for k in konti))
 
 
-def site_data(gange, handler):
+def site_data(gange, handler, vild=False):
     konti = []
-    for navn, v in KONTI.items():
+    for navn, v in (VILDE if vild else KONTI).items():
         G, H = [r for r in gange if r["konto"] == navn], [float(r["resultat"]) for r in handler if r["konto"] == navn]
         saldo = float(G[-1]["saldo"]) if G else v[0]
         konti.append(dict(id=navn, start=v[0], saldo=saldo, afkast=saldo / v[0] - 1, handler=len(H), plus=sum(x > 0 for x in H), snit=float(np.mean(H)) if H else 0.))
-    G = [r for r in gange if r["konto"] == "live-1"]
+    foerste = konti[0]["id"]
+    G = [r for r in gange if r["konto"] == foerste]
     return dict(start=START, slut=SLUT, konti=konti, gange=len(G), timer=sum(float(r["minutter"]) for r in G) / 60, set=sum(int(r["set"]) for r in G), naaet=sum(int(r["naaet"]) for r in G),
                 handler=[dict(par=r["par"], koebt=int(r["koebt"]), koebskurs=float(r["koebskurs"]), solgt=int(r["solgt"]), salgskurs=float(r["salgskurs"]), beloeb=float(r["beloeb"]), resultat=float(r["resultat"]))
-                         for r in sorted((r for r in handler if r["konto"] == "live-1"), key=lambda r: -int(r["solgt"]))[:15]])
+                         for r in sorted((r for r in handler if r["konto"] == foerste), key=lambda r: -int(r["solgt"]))[:15]])
 
 
 if __name__ == "__main__":
-    sys.exit(main(*map(float, sys.argv[1:2])))
+    sys.exit(main(*map(float, sys.argv[1:2]), vild="vild" in sys.argv))

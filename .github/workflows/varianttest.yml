@@ -52,9 +52,4 @@ jobs:
           path: revxdata
           key: revxO-${{ github.run_id }}
           restore-keys: revxO-
-      - run: DEL=1/4 python -W ignore -m bots.revx_vild_hent
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: revxdata
-          key: revxT-${{ github.run_id }}
+      - run: python -W ignore -m bots.revx_ur
