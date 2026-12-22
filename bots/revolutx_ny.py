@@ -49,6 +49,7 @@ UDELADT = {"BTC", "ETH", "SOL", "XRP",                # for smalt spread, og der
 REGEL = (.001, .9, .0025, 1., .7)
 LEVETID, ANDEL = 14400, .25                           # sælges til midten efter 2 timer og til markedet efter 4; højst en fjerdedel af kontoen pr. par
 GLEMT, OVER, GLEMT_LEVETID = .003, .8, 7200           # så langt under Binance skal salgsbuddet ligge; salg over midten som andel af det halve spread; midten efter 1 time, markedet efter 2
+GROV = .005                                              # mønter med større spread end det på Binance købes ikke: når kurstrinnene er grove, hopper midterkursen, uden at mønten har flyttet sig
 UDSVING = .15                                         # de vilde mønter: højeste kurs mod laveste de seneste 24 timer på Binance
 HURTIG = (.004, 0.)                                   # det samme to tal i udgaven med hurtigt salg, valgt efter den hårde regning på januar-juni
 BEGGE_VEJE = (.004, .8, 14400, -.001)                 # udgaven, der også sælger til købsbud: under, over, levetid, og så langt over Binance skal købsbuddet mindst ligge. Valgt på samme måde
@@ -292,6 +293,7 @@ def regn(dag, H, B, kurstrin, saldi, vilde=({}, {}, {})):
             j, minut = koeb[:, 3].astype(int), np.maximum(koeb[:, 0].astype(int) // 60 - 1, 0)
             vild = np.array([V.get(s.split("/")[0], np.zeros(1440)) for s in navne])[j, minut] >= UDSVING
             koeb = koeb[vild | np.array([s in H for s in navne])[j]]
+        koeb = koeb[bs[koeb[:, 3].astype(int)] <= GROV]
         kolonner = lambda x: (x[:, 0].copy(), x[:, -1].astype(np.int64), x[:, 1].copy(), x[:, 2].copy())
         for konto, v in konti.items():
             r, K = [], saldi[konto]
