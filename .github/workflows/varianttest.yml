@@ -22,9 +22,4 @@ jobs:
           path: cfddata
           key: cfddata-${{ github.run_id }}
           restore-keys: cfddata-
-      - run: python -m bots.cfd_hent
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: cfddata
-          key: cfddata-${{ github.run_id }}
+      - run: python -m bots.cfd
