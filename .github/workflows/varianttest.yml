@@ -55,11 +55,6 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxS-${{ github.run_id }}
-          restore-keys: revxS-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
           key: revxT-${{ github.run_id }}
           restore-keys: revxT-
       - uses: actions/cache/restore@v4
@@ -67,4 +62,4 @@ jobs:
           path: revxdata
           key: revxY-${{ github.run_id }}
           restore-keys: revxY-
-      - run: MOENT=2026-12-19 python -W ignore -m bots.revx_dag19
+      - run: DAG=2026-12-19 python -W ignore -m bots.revolutx_ny_hent
