@@ -1,7 +1,8 @@
-"""5 grundtyper x 6 strategier, halvt krypto og halvt aktier, 3 varianter af hver. Dertil k-volumen2.
+"""5 grundtyper x 6 strategier, halvt krypto og halvt aktier, 3 varianter af hver. Dertil k-budsnit.
 
 Reglerne og tallene er valgt på forhånd ud fra kendte idéer, ikke tilpasset historiske data.
-Undtagelsen er k-volumen2, som er tilføjet efter varianttesten (bots/sweep.py), før forsøget gik i gang.
+Undtagelsen er k-budsnit, som er valgt efter varianttesten (bots/sweep.py), før forsøget gik i gang.
+live=False: strategien er kun med i varianttesten, fordi den dumpede der.
 En strategi får et Market og et variant-tal og giver:
   score (T,N): NaN = intet køb, ellers køb (højeste tal først)
   exit  (T,N): sælg nu
@@ -16,10 +17,10 @@ np.seterr(all="ignore")
 ALL = []
 
 
-def strategy(id, market, kind, name, text, variants, labels):
+def strategy(id, market, kind, name, text, variants, labels, live=True):
     def deco(fn):
         ALL.append(dict(id=id, market=market, kind=kind, name=name, text=text,
-                        variants=variants, labels=labels, fn=fn))
+                        variants=variants, labels=labels, fn=fn, live=live))
         return fn
     return deco
 
@@ -120,12 +121,6 @@ def k_vol(mk, k):
     return dict(score=pick(ok, rv), exit=never(mk), stop=0.015, target=0.03, hold=120)
 
 
-@strategy("k-volumen2", "krypto", N, "Sjældent volumenchok", "Som Volumenchok, men kun ved helt ekstrem handel. Valgt, fordi den klarede sig bedst i varianttesten.",
-          [20, 30, 40], ["20x volumen", "30x volumen", "40x volumen"])
-def k_vol2(mk, k):
-    return k_vol(mk, k)
-
-
 @strategy("k-krak", "krypto", N, "Køb efter krak", "Køber første grønne bar efter et pludseligt fald inden for en time.",
           [0.025, 0.035, 0.05], ["2,5 % fald", "3,5 % fald", "5 % fald"])
 def k_crash(mk, k):
@@ -176,6 +171,59 @@ def k_basket(mk, n):
     gap = r - m
     s = std(np.nan_to_num(gap), 864)
     return dict(score=pick((gap < -2 * s) & (m > 0), -gap), exit=gap > 0, stop=0.03, hold=360)
+
+
+# ---------------------------------------------------------------- KRYPTO MED FASTE BUD
+# "bid" er købsbuddet for næste bar. Salgsbuddet ligger target over købskursen.
+
+def quote(cond, price):
+    return np.where(cond & np.isfinite(price), price, np.nan)
+
+
+@strategy("k-budsnit", "krypto", M, "Bud under snittet", "Har et fast bud liggende langt under timens gennemsnit og sælger halvvejs oppe igen. Bedst i varianttesten.",
+          [0.04, 0.05, 0.06], ["4 %", "5 %", "6 %"])
+def k_bid_mean(mk, k):
+    m = mean(mk.c, 12)
+    return dict(bid=quote(m > 0, m * (1 - k)), stop=2 * k, target=k / 2, hold=240)
+
+
+@strategy("k-bududsving", "krypto", M, "Bud efter udsving", "Som ovenfor, men afstanden følger, hvor uroligt markedet er.",
+          [3, 4, 5], ["3x udsving", "4x udsving", "5x udsving"], live=False)
+def k_bid_vol(mk, k):
+    s = std(ret(mk.c, 1), 288) * np.sqrt(12)
+    d = np.clip(k * s / 2, 0.004, 0.08)
+    return dict(bid=quote(s > 0, mean(mk.c, 12) * (1 - d)), stop=0.03, target=0.0075, hold=240)
+
+
+@strategy("k-budtrend", "krypto", T, "Bud i medvind", "Når kursen er steget over 12 timer, ligger der et bud lidt under gennemsnittet.",
+          [0.002, 0.005, 0.01], ["0,2 %", "0,5 %", "1 %"], live=False)
+def k_bid_trend(mk, k):
+    up = ret(mk.c, 144) > 0.02
+    return dict(bid=quote(up, ema(mk.c, 48) * (1 - k)), stop=0.02, target=0.015, hold=480)
+
+
+@strategy("k-budbund", "krypto", B, "Bud ved gammel bund", "Har et fast bud liggende ved de seneste timers laveste kurs.",
+          [96, 288, 576], ["8 timer", "24 timer", "48 timer"], live=False)
+def k_bid_low(mk, n):
+    lo = lag(rmin(mk.l, n), 1)
+    return dict(bid=quote(lo > 0, lo), stop=0.02, target=0.01, hold=240)
+
+
+@strategy("k-budkrak", "krypto", N, "Bud til krak", "Har et fast bud liggende langt under kursen for at fange pludselige krak.",
+          [0.03, 0.04, 0.06], ["3 %", "4 %", "6 %"], live=False)
+def k_bid_crash(mk, k):
+    m = mean(mk.c, 12)
+    return dict(bid=quote(m > 0, m * (1 - k)), stop=0.04, target=0.02, hold=360)
+
+
+@strategy("k-budpar", "krypto", R, "Bud når Bitcoin er rolig", "Køber et dyk i en mønt, men kun hvis Bitcoin ikke falder: så er det mønten og ikke markedet.",
+          [0.01, 0.015, 0.02], ["1 %", "1,5 %", "2 %"], live=False)
+def k_bid_rel(mk, k):
+    b = ret(mk.c, 12)[:, [mk.i("BTC")]]
+    m = mean(mk.c, 12)
+    ok = np.repeat(np.abs(b) < 0.004, len(mk.syms), 1)
+    ok[:, mk.i("BTC")] = False
+    return dict(bid=quote(ok, m * (1 - k)), stop=2 * k, target=k / 2, hold=240)
 
 
 # ---------------------------------------------------------------- AKTIER
@@ -316,3 +364,6 @@ def a_sector(mk, k):
         gap[:, ix] = d[:, ix] - m[:, ix]
     ok = (gap < -k) & (m > 0.002) & col(mk.mso >= 60)
     return dict(score=pick(ok, -gap), exit=gap > -k / 4, stop=0.015)
+
+
+LIVE = [s for s in ALL if s["live"]]

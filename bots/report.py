@@ -4,7 +4,7 @@ import math
 from collections import defaultdict
 
 from . import config as C
-from .strategies import ALL
+from .strategies import LIVE
 
 MIN_DAYS, MIN_TRADES, T_LIMIT = 40, 30, 2.9   # 2,9: ca. 5 % risiko for mindst én falsk vinder blandt 30
 
@@ -60,13 +60,13 @@ def build(root, eq, tr, live, status, now):
                     kurve=curve[bid], aabne=lv.get("aabne", []))
 
     bots = {}
-    for s in ALL:
+    for s in LIVE:
         for i, lab in enumerate(s["labels"]):
             b = bot(f"{s['id']}-{i + 1}", s["name"], lab, s["id"], s["market"])
             bots[b["id"]] = b
     k = bot("kontrol", "Kontrol: hold SPY", "", "", "aktier")
     has_control = bool(curve["kontrol"] or "kontrol" in live)
-    strategies = [strategy_row(s, bots, k["afkast"] if has_control else None) for s in ALL]
+    strategies = [strategy_row(s, bots, k["afkast"] if has_control else None) for s in LIVE]
     recent = sorted((dict(t, brutto=float(t["brutto"]), netto=float(t["netto"]), ind=int(t["ind"]), ud=int(t["ud"]),
                           koeb=float(t["koeb"]), salg=float(t["salg"]))
                      for x in [*tb.values(), *(v["handler"] for v in live.values())] for t in x),

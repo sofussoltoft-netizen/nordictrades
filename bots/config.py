@@ -33,6 +33,11 @@ FLAT_MIN = 10         # alt sælges senest så mange minutter før dagen slutter
 CRYPTO_FEE = 0.0009
 CRYPTO_SLIP = {"BTC": 0.0002, "ETH": 0.0002}
 CRYPTO_SLIP_DEFAULT = 0.0005
+# Faste bud (limit-ordrer): Revolut X, maker 0 %. Et bud regnes først som handlet, når kursen er gået
+# mindst FILL_THROUGH forbi det, fordi man står bagest i køen.
+CRYPTO_MAKER_FEE = 0.0
+FILL_THROUGH = 0.0002
+STOP_EXTRA_SLIP = 0.003   # et stop udløses ofte midt i et krak, hvor kursen løber (skøn)
 # Aktier: Interactive Brokers "tiered": 0,0035 USD pr. aktie, mindst 0,35 USD, højst 1 % af handlen.
 IB_PER_SHARE, IB_MIN, IB_MAX_PCT = 0.0035, 0.35, 0.01
 STOCK_SLIP = 0.0003   # halvt spread + glidning + små børsgebyrer (skøn)

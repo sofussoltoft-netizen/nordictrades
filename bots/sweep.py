@@ -1,6 +1,6 @@
 """Varianttest: vælg på en ældre periode, og kontrollér på en nyere, som ikke er brugt til valget.
 
-    python -m bots.sweep krypto GAMMEL_MAPPE NY_MAPPE     (Binances månedsfiler)
+    python -m bots.sweep krypto MAPPE1 MAPPE2 ...         (Binances månedsfiler, én mappe pr. periode)
     python -m bots.sweep aktier                           (kræver nøgler til Alpaca)
 """
 import json
@@ -25,6 +25,9 @@ GRID = {
 "k-volumen":[5,8,12,16,20,30,40], "k-krak":[.025,.035,.05,.06,.07,.085,.1],
 "k-usaaben":[5,15,30,45,60,90,120], "k-btcfoerst":[.005,.0075,.01,.0125,.015,.02,.025],
 "k-par":[144,288,576,864,1152,1440,2016], "k-kurv":[24,48,72,96,144,216,288],
+    "k-budsnit": [.01, .02, .03, .035, .04, .045, .05, .06], "k-bududsving": [2, 3, 4, 5, 6, 8, 10],
+    "k-budtrend": [0, .002, .005, .0075, .01, .015, .02], "k-budbund": [48, 96, 144, 288, 432, 576, 864],
+    "k-budkrak": [.03, .04, .05, .06, .07, .08, .1], "k-budpar": [.0075, .01, .015, .02, .025, .03, .04],
     "a-vwap": [15, 30, 60, 90, 120, 180, 240], "a-sidst": [30, 60, 90, 120, 150, 180, 240],
     "a-ledere": [30, 45, 60, 90, 120, 150, 210], "a-gapfald": [.01, .015, .02, .025, .03, .04, .05],
     "a-tabere": [60, 90, 120, 150, 180, 210, 240], "a-baand": [.01, .015, .02, .025, .03, .04, .05],
@@ -70,7 +73,7 @@ def period(mk, first):
 
 def markets(args):
     if args[0] == "krypto":
-        for folder in args[1:3]:
+        for folder in args[1:]:
             mk = bt.load(folder)
             yield mk, mk.days[C.WARMUP_DAYS["krypto"]]
     else:
@@ -81,11 +84,12 @@ def markets(args):
 
 if __name__ == "__main__":
     market = sys.argv[1]
-    (d0, b0, old), (d1, b1, new) = [period(mk, first) for mk, first in markets(sys.argv[1:])]
-    rows = [dict(strategi=s["id"], variant=str(p), gammel=a, ny=b) for (s, p), a, b in zip(jobs(market), old, new)]
-    out = dict(valgt=d0, kontrol=d1, hold=[b0, b1], varianter=rows)
-    (ROOT / "data" / f"varianttest_{market}.json").write_text(json.dumps(out, indent=1) + "\n")
-    print(d0, d1, "hold:", b0, b1)
+    res = [period(mk, first) for mk, first in markets(sys.argv[1:])]
+    rows = [dict(strategi=s["id"], navn=s["name"], variant=str(p), res=[r[2][i] for r in res])
+            for i, (s, p) in enumerate(jobs(market))]
+    out = dict(marked=market, perioder=[r[0] for r in res], hold=[r[1] for r in res], varianter=rows)
+    (ROOT / "data" / f"varianttest_{market}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
+    print(out["perioder"], "hold:", out["hold"])
     for r in rows:
         print("RES", r["strategi"], r["variant"].replace(" ", ""), *(
-            f"{x['afkast']:+.3f} n={x['handler']} br={x['brutto_pr_handel'] * 1e4:+.1f} t={x['t']:+.2f} |" for x in (r["gammel"], r["ny"])))
+            f"{x['afkast']:+.3f} n={x['handler']} br={x['brutto_pr_handel'] * 1e4:+.1f} t={x['t']:+.2f} |" for x in r["res"]))

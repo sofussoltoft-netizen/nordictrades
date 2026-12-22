@@ -58,7 +58,7 @@ def test_no_lookahead(s, request):
         full = s["fn"](mk, p)
         for T in (len(mk.ts) - 1, len(mk.ts) - 17, len(mk.ts) - 40, len(mk.ts) - 200):
             part = s["fn"](mk.cut(T), p)
-            for k in ("score", "exit"):
+            for k in ("bid",) if "bid" in full else ("score", "exit"):
                 np.testing.assert_allclose(np.asarray(part[k][-60:], float), np.asarray(full[k][T - 60:T], float),
                                            rtol=1e-6, atol=1e-9, err_msg=f"{s['id']} {p} {k} {T}")
 
@@ -67,7 +67,7 @@ def test_no_lookahead(s, request):
 def test_day_rules(name, request):
     mk = market(request, name)
     n_trades = {}
-    for bid, s, p in run.bots(name):
+    for bid, s, p in [(f"{s['id']}-{p}", s, p) for s in ALL if s["market"] == name for p in s["variants"]]:
         sig, eq = s["fn"](mk, p), C.START_CAPITAL
         for d, a, b in run.day_slices(mk):
             e0 = eq
@@ -77,12 +77,12 @@ def test_day_rules(name, request):
             assert len(tr) <= C.MAX_ENTRIES_PER_DAY
             for t in tr:
                 assert mk.ts[a] < t["ind"] <= t["ud"] <= mk.ts[b - 1]     # aldrig over natten
-                assert t["netto"] < t["brutto"]
+                assert t["netto"] < t["brutto"] or ("bid" in sig and t["netto"] <= t["brutto"])
                 assert t["sym"] not in C.INDEX
             n_trades[bid] = n_trades.get(bid, 0) + len(tr)
     silent = [b for b, n in n_trades.items() if not n]
     print(name, "uden handler på tilfældige data:", silent)
-    assert len(silent) <= 6
+    assert not silent
 
 
 def one_trade(price_path, stop=None, target=None):
@@ -145,3 +145,35 @@ def test_verdict():
     assert report.strategy_row(s, bots(.1, .1, -.02), 0.0)["dom"] in ("vinder", "foran, kan være held")
     few = {k: dict(v, kurve=v["kurve"][:10]) for k, v in bots(.1, .1, .1).items()}
     assert report.strategy_row(s, few, 0.0)["dom"] == "for tidligt"
+
+
+def limit_day(bars, bid=100.0, stop=0.03, target=0.01):
+    """bars: (o,h,l,c). Budet ligger klar til bar nr. 2."""
+    t0 = 1790812800
+    mk = data.crypto_market({s: {t0 + 300 * i: (*b, 1.0) for i, b in enumerate(bars)} for s in C.CRYPTO},
+                            t0, t0 + 300 * len(bars))
+    q = np.full(mk.c.shape, np.nan); q[0, 0] = bid
+    return run_day(mk, dict(bid=q, stop=stop, target=target), 0, len(bars), 750.0, True)
+
+
+TOP = (101, 101, 101, 101)
+
+
+def test_limit_fill_and_target():
+    eq, tr, _ = limit_day([TOP, (101, 101, 99.9, 100.2), (100.2, 101.1, 100, 101), TOP])
+    assert len(tr) == 1 and tr[0]["koeb"] == 100 and tr[0]["salg"] == pytest.approx(101) and tr[0]["aarsag"] == "mål"
+    assert eq == pytest.approx(750 + 250 * 0.01, abs=1e-6)               # 0 % i gebyr begge veje
+
+
+@pytest.mark.parametrize("bar", [(101, 101, 100, 100.5), (99.5, 101, 99, 100)], ids=["kun rørt", "åbner under"])
+def test_limit_not_filled(bar):
+    assert limit_day([TOP, bar, TOP])[1] == []
+
+
+def test_limit_target_not_same_bar_but_stop_is():
+    _, tr, _ = limit_day([TOP, (101, 103, 99.9, 100.5), (100.5, 100.6, 100.4, 100.5)])
+    assert tr[0]["aarsag"] == "dagen slutter"                             # toppen kan ligge før købet
+    _, tr, _ = limit_day([TOP, (101, 101, 96, 100.5), TOP])
+    assert tr[0]["aarsag"] == "stop" and tr[0]["salg"] == pytest.approx(97)
+    want = 250 / 100 * 97 * (1 - C.CRYPTO_SLIP["BTC"] - C.STOP_EXTRA_SLIP) * (1 - C.CRYPTO_FEE) - 250
+    assert tr[0]["netto"] == pytest.approx(want, abs=1e-3)                # stop koster fuldt gebyr

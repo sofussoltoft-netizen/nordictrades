@@ -13,7 +13,7 @@ from pathlib import Path
 from . import config as C, data
 from .engine import run_day
 from .report import build
-from .strategies import ALL
+from .strategies import LIVE
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -35,7 +35,7 @@ def append(path, cols, rows):
 
 
 def bots(market):
-    return [(f"{s['id']}-{i + 1}", s, p) for s in ALL if s["market"] == market for i, p in enumerate(s["variants"])]
+    return [(f"{s['id']}-{i + 1}", s, p) for s in LIVE if s["market"] == market for i, p in enumerate(s["variants"])]
 
 
 def signals(mk, wanted):
