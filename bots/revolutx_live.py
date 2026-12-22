@@ -23,8 +23,9 @@ from . import revolutx as rx
 
 START, SLUT = "2026-12-23", "2027-01-06"
 GANGE, MELLEMRUM = 2, 6.5                             # højst så mange gange pr. døgn, og mindst så mange timer fra start til start
-KONTI = {"live-1": (145., 0., 0., 0., False), "live-2": (145., .8, .0009, .0005, True),              # startkapital i USD; andel af vores salg, andre tager; gebyr på faste bud;
-         "live-3": (725., 0., 0., 0., False), "live-4": (725., .8, .0009, .0005, True)}              # så meget dyrere køber vi; et billede (ca. et sekund) langsommere
+# startkapital i USD; andel af vores salg, andre tager; gebyr på faste bud; så meget dyrere køber vi; et billede (ca. et sekund) langsommere; så langt under Binance skal salgsbuddet ligge; salg over midten
+KONTI = {f"live-{i}": v + regel for i, (regel, v) in enumerate(((regel, v) for regel in ((rx.GLEMT, rx.OVER), rx.HURTIG)
+                                                                for v in ((145., 0., 0., 0., False), (145., .8, .0009, .0005, True), (725., 0., 0., 0., False), (725., .8, .0009, .0005, True))), 1)}
 STORE = ("BTC", "ETH", "SOL", "XRP")                  # viser, hvad USDT er værd i dollar og euro
 VARM, STOP = 600, 1800                                # sekunder: først måles parrenes normale spread, og til sidst købes der ikke mere
 HUSK = 10800                                          # normalt spread og skævhed måles over de seneste tre timer
@@ -129,9 +130,9 @@ class Marked:
 
 
 class Konto:
-    def __init__(self, navn, saldo, andre=0., gebyr=0., dyrere=0., langsom=False, froe=0):
+    def __init__(self, navn, saldo, andre=0., gebyr=0., dyrere=0., langsom=False, mindst=rx.GLEMT, over=rx.OVER, froe=0):
         self.navn, self.start, self.penge = navn, saldo, saldo
-        self.andre, self.gebyr, self.dyrere, self.langsom = andre, gebyr, dyrere, langsom
+        self.andre, self.gebyr, self.dyrere, self.langsom, self.mindst, self.over = andre, gebyr, dyrere, langsom, mindst, over
         self.rng, self.ejer, self.handler, self.venter = np.random.default_rng(froe), {}, [], []
 
     def plads(self, j):
@@ -168,7 +169,7 @@ class Konto:
             elif e["bud"] and bid[j] >= e["bud"][-1][1]:
                 self._solgt(j, t, e["antal"], e["bud"][-1][1], self.gebyr, "bud")
             elif np.isfinite(M[j]):
-                a = M[j] * (1 + (max(rx.OVER * h[j], .0002) if t - e["siden"] < rx.GLEMT_LEVETID / 2 else 0.))
+                a = M[j] * (1 + (max(self.over * h[j], .0002) if t - e["siden"] < rx.GLEMT_LEVETID / 2 else 0.))
                 e["bud"].append((t, np.ceil(a / trin[j] - 1e-9) * trin[j]))
 
     def handel(self, j, t, kurs, maengde):
@@ -209,6 +210,8 @@ def koer(par, trin, konti, minutter, kurser):
                     salgsbud = [x for x in bog(par[j]) if x[0] <= ask[j] * (1 + 1e-6)]
                     naaet += bool(salgsbud)
                     for k in konti:
+                        if ask[j] * (1 + k.mindst) >= M[j]:
+                            continue
                         if k.langsom:
                             k.venter.append((j, ask[j], salgsbud))
                         elif salgsbud:
@@ -273,7 +276,7 @@ def site_data(gange, handler):
     G = [r for r in gange if r["konto"] == "live-1"]
     return dict(start=START, slut=SLUT, konti=konti, gange=len(G), timer=sum(float(r["minutter"]) for r in G) / 60, set=sum(int(r["set"]) for r in G), naaet=sum(int(r["naaet"]) for r in G),
                 handler=[dict(par=r["par"], koebt=int(r["koebt"]), koebskurs=float(r["koebskurs"]), solgt=int(r["solgt"]), salgskurs=float(r["salgskurs"]), beloeb=float(r["beloeb"]), resultat=float(r["resultat"]))
-                         for r in sorted((r for r in handler if r["konto"] == "live-1"), key=lambda r: -int(r["solgt"]))[:30]])
+                         for r in sorted((r for r in handler if r["konto"] == "live-1"), key=lambda r: -int(r["solgt"]))[:15]])
 
 
 if __name__ == "__main__":

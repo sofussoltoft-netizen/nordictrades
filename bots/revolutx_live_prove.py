@@ -8,7 +8,7 @@ import numpy as np
 from . import revolutx as rx, revolutx_live as lv
 
 lv.START, lv.STOP = "2026-01-01", 300
-ud = Path("/tmp/live"); ud.mkdir(exist_ok=True); t0 = time.time(); tael, sete, M = {}, [], {}
+ud = Path("/tmp/live"); ud.mkdir(exist_ok=True); t0 = time.time(); tael, sete, M, EFTER = {}, [], {}, (60, 300, 900, 1800, 3600)
 bud, bog, koeb, nyt = lv.bud, lv.bog, lv.koeb_siden, lv.Marked.nyt
 
 
@@ -24,12 +24,16 @@ def bud2():
 
 
 def nyt2(self, B, K):
-    r = nyt(self, B, K); M.update({"/".join(p): (r[0][j], r[1][j], r[3][j], r[4][j]) for j, p in enumerate(self.par)}); return r
+    r = nyt(self, B, K); M.update({"/".join(p): (r[0][j], r[1][j], r[3][j], r[4][j]) for j, p in enumerate(self.par)}); nu = time.time()
+    for e in sete:                                                                                    # hvad kunne mønten sælges for bagefter?
+        for s in EFTER:
+            if s not in e["efter"] and nu >= e["t"] + s: m, _, b, _ = M[e["par"]]; e["efter"][s] = (b / e["ask"] - 1, m / e["ask"] - 1)
+    return r
 
 
 def bog2(par):
     a = time.time(); r = bog(par); tid("bog", a, len(r)); m, h, b, ask = M[par]
-    sete.append(dict(t=a, par=par, ask=ask, fordel=m / ask - 1, h=h, bud=b / m - 1, usd=[round(p * q, 1) for p, q in r if p <= ask * (1 + 1e-6)], naeste=[round(100 * (m / p - 1), 2) for p, q in r[:4]], slut=None)); return r
+    sete.append(dict(t=a, par=par, ask=ask, fordel=m / ask - 1, h=h, bud=b / m - 1, usd=[round(p * q, 1) for p, q in r if p <= ask * (1 + 1e-6)], naeste=[round(100 * (m / p - 1), 2) for p, q in r[:4]], slut=None, efter={})); return r
 
 
 def koeb2(ms):
@@ -43,9 +47,12 @@ for r in csv.DictReader((ud / "revolutx_live_gange.csv").open()):
     print("LV", r)
 print("LV glemte salgsbud set:", len(sete), "| lå der stadig i ordrebogen:", sum(bool(e["usd"]) for e in sete), "| USD i dem: 10/25/50/75/90 %:", " ".join("%.0f" % x for x in np.percentile([sum(e["usd"]) for e in sete if e["usd"]] or [0], (10, 25, 50, 75, 90))),
       "| lå der median %.0f s" % np.median([(e["slut"] or time.time()) - e["t"] for e in sete] or [0]))
+for s in EFTER:
+    x = np.array([e["efter"][s] for e in sete if s in e["efter"]]); x = x[np.isfinite(x).all(1)] if len(x) else x
+    if len(x): print("LV efter %d min (%d bud): bedste købsbud er i snit %+.2f%% over vores købspris (median %+.2f%%), Binance %+.2f%% (median %+.2f%%)" % (s / 60, len(x), *[100 * f(x[:, i]) for i in (0, 1) for f in (np.mean, np.median)]))
 for e in sete[:150]:
     print("LV", time.strftime("%H:%M:%S", time.gmtime(e["t"])), "%-12s %+.2f%% under Binance, halvt spread %.2f%%, bedste købsbud %+.2f%% mod Binance | i bogen %s USD, de billigste ligger %s %% under Binance | væk efter %s s" % (
-        e["par"], 100 * e["fordel"], 100 * e["h"], 100 * e["bud"], e["usd"], e["naeste"], round(e["slut"] - e["t"]) if e["slut"] else "over %d" % (time.time() - e["t"])))
+        e["par"], 100 * e["fordel"], 100 * e["h"], 100 * e["bud"], e["usd"], [float(x) for x in e["naeste"]], round(e["slut"] - e["t"]) if e["slut"] else "over %d" % (time.time() - e["t"])))
 f = ud / "revolutx_live.csv"
 for r in csv.DictReader(f.open()) if f.exists() else ():
     print("LV", r["konto"], r["par"], "købt", time.strftime("%H:%M:%S", time.gmtime(int(r["koebt"]))), r["koebskurs"], "for", r["beloeb"], "solgt", time.strftime("%H:%M:%S", time.gmtime(int(r["solgt"]))), r["salgskurs"], "%+.2f%%" % (100 * float(r["resultat"])), r["maade"])
