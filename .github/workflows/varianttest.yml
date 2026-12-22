@@ -20,6 +20,41 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxM-${{ github.run_id }}
-          restore-keys: revxM-
-      - run: python -W ignore -m bots.revx_fire0
+          key: revxH-${{ github.run_id }}
+          restore-keys: revxH-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxI-${{ github.run_id }}
+          restore-keys: revxI-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxJ-${{ github.run_id }}
+          restore-keys: revxJ-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxK-${{ github.run_id }}
+          restore-keys: revxK-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxL-${{ github.run_id }}
+          restore-keys: revxL-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxN-${{ github.run_id }}
+          restore-keys: revxN-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxO-${{ github.run_id }}
+          restore-keys: revxO-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxS-${{ github.run_id }}
+          restore-keys: revxS-
+      - run: python -W ignore -m bots.revx_dybe2
