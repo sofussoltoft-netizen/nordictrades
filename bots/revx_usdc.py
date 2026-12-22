@@ -1,6 +1,6 @@
 """Runde 23, del 2: par mod digitale dollar (USDC) på Revolut X.
 A) Hvad tjener dem, der stiller faste bud, tilsammen? Hver handel måles mod Binances kurs i øjeblikket og 10 s, 1 min og 10 min efter.
-B) Glemte salgsbud og faste bud som én lille konto, normalt og hårdt regnet. Valgt på januar-juni, prøvet på resten."""
+B) Glemte salgsbud (strengt: kun solgt til rigtige købere) og faste bud som én lille konto, normalt og hårdt regnet. Valgt på januar-juni, prøvet på resten."""
 import itertools
 import os
 import pickle
@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from . import revolutx as rx
-from .revx_snup3 import konto
+from .revx_vild2 import konto2 as konto
 from .revx_uden import NYE, periode
 
 MAPPE = "revxdata"
@@ -40,7 +40,7 @@ def en(dag):
         for z in range(n):
             Y = y(X[np.random.default_rng(fr * 10 + z).random(len(X)) >= andre]); Y2 = y(X[np.random.default_rng(fr * 10 + z).random(len(X)) >= (.5 if andre else 0)])
             for l, K in enumerate((145., 725.)):
-                for i, (g, c2, T, andel) in enumerate(GLEMTE): G[i, sag, l] += (konto(*k, *Y, M, bs, sp, kt, K, g, 0., hv, c2, T, andel, lat, maker, glid)[0][0] / K - 1) / n
+                for i, (g, c2, T, andel) in enumerate(GLEMTE): G[i, sag, l] += (konto(*k, *Y, M, bs, sp, kt, K, g, 0., hv, c2, T, andel, lat, maker, glid, 0)[0][0] / K - 1) / n
                 for i, q in enumerate(FASTE):
                     F[i, sag, l] += (rx.faste(*Y2, M, bs, sp, ur, kt, K, sag, q)[0] / K - 1) / n
     return dag, A, G, F

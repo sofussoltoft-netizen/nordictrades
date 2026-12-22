@@ -17,4 +17,44 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: VILD=1 MIN=78 python -W ignore -m bots.revolutx_live_prove
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxH-${{ github.run_id }}
+          restore-keys: revxH-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxI-${{ github.run_id }}
+          restore-keys: revxI-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxJ-${{ github.run_id }}
+          restore-keys: revxJ-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxK-${{ github.run_id }}
+          restore-keys: revxK-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxL-${{ github.run_id }}
+          restore-keys: revxL-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxN-${{ github.run_id }}
+          restore-keys: revxN-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxO-${{ github.run_id }}
+          restore-keys: revxO-
+      - run: DEL=3/4 python -W ignore -m bots.revx_vild_hent
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: revxdata
+          key: revxY-${{ github.run_id }}
