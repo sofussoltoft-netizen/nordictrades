@@ -20,16 +20,6 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revx1-${{ github.run_id }}
-          restore-keys: revx1-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revx4-${{ github.run_id }}
-          restore-keys: revx4-
-      - run: python -W ignore -m bots.revx_fuld_hent
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: revxdata
-          key: revx8-${{ github.run_id }}
+          key: revxM-${{ github.run_id }}
+          restore-keys: revxM-
+      - run: python -W ignore -m bots.revx_to
