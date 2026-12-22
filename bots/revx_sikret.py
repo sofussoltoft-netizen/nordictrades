@@ -11,7 +11,7 @@ from . import revolutx as rx
 
 MAPPE, FRA, TIL = "revxdata", os.environ.get("FRA", ""), os.environ.get("TIL", "9")
 VEKSEL = float(os.environ.get("VEKSEL", ".0005"))
-MARGIN = (0., .0002, .0005, .001)
+MARGIN = (.0005, .001, .0015, .002, .003, .005)
 
 
 @nb.njit(cache=True)
@@ -22,7 +22,7 @@ def par(t, p, q, MA, bsA, forhold, hB, hA, m, veksel, loft, lat, tol=.0003, star
     for g in range(start, slut):
         k = g - lat; s = k // 10; salg = forhold[s] * (1 - hB[s]) * (1 - .0009 - veksel)          # det, en mønt til M_A giver i den anden valuta efter gebyr
         ok = hB[s] > 0 and hA[s] > 0 and g >= vent
-        b = MA[k] * salg / (1 + m) if ok else 0.
+        b = MA[k] * min(salg / (1 + m), 1 - .0002) if ok else 0.                                  # aldrig over parrets egen midte
         if bud <= 0 or b <= 0 or bud > b * (1 + tol) or bud < b * (1 - 2 * tol): bud = b
         if bud > 0:
             sek += .1
@@ -65,7 +65,7 @@ def main():
     s = {}
     for _, u in R:
         for (p, m, loft), v in u.items():
-            if (m, loft) == (.0002, 18.): e = s.setdefault(p, [0, 0, 0., 0.]); e[0] += 1; e[1] += v[0]; e[2] += v[2]; e[3] += v[4]
+            if (m, loft) == (.001, 18.): e = s.setdefault(p, [0, 0, 0., 0.]); e[0] += 1; e[1] += v[0]; e[2] += v[2]; e[3] += v[4]
     print("SK par:", ", ".join("%s %d dage %d handler %+.2f USD (forældede %+.2f)" % (p, *v) for p, v in sorted(s.items(), key=lambda x: -x[1][2])[:16]), "| værst:", ", ".join("%s %+.2f" % (p, v[2]) for p, v in sorted(s.items(), key=lambda x: x[1][2])[:8]))
 
 
