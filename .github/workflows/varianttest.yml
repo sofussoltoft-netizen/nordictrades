@@ -27,4 +27,4 @@ jobs:
           path: cfddata
           key: cfddata-${{ github.run_id }}
           restore-keys: cfddata-
-      - run: python -m bots.kombi
+      - run: python -m bots.billig_laas && LAAST=1 python -m bots.kombi
