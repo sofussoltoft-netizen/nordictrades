@@ -525,14 +525,14 @@ def test_live_buys_the_forgotten_ask(monkeypatch):
     _, set_, naaet = Boers(monkeypatch, koeb=[(230, "AAA/USD", 101.1), (240, "BBB/USD", 999.), (250, "AAA/USD", 101.5)]).koer(k)
     # Købt til 100,2 med gebyr. Til salg 0,16 % over 101, rundet op til 101,17. Køb til 101,1 rammer ikke, køb til 101,5 gør.
     v = 145 / 4
-    assert set_ >= naaet == 1 and len(k.handler) == 1 and k.handler[0]["maade"] == "fast" and not k.ejer
+    assert set_[False] >= naaet[False] == 1 and set_[True] == 0 and len(k.handler) == 1 and k.handler[0]["maade"] == "fast" and not k.ejer
     assert k.penge == pytest.approx(145 - v * 1.0009 + v / 100.2 * 101.17) and k.handler[0]["resultat"] == pytest.approx(101.17 / 100.2 / 1.0009 - 1, abs=1e-6)
 
 
 def test_live_does_not_get_a_bid_that_moved(monkeypatch):
     # Buddet når at flytte sig, inden ordren er fremme. En langsom konto skal se det i et billede mere.
     a, b = revolutx_live.Konto("a", 145.), revolutx_live.Konto("b", 145., langsom=True)
-    assert Boers(monkeypatch, glemt=2).koer(a, b)[2] == 0 and a.penge == b.penge == 145
+    assert Boers(monkeypatch, glemt=2).koer(a, b)[2][False] == 0 and a.penge == b.penge == 145
     a, b = revolutx_live.Konto("a", 145.), revolutx_live.Konto("b", 145., langsom=True)
     Boers(monkeypatch, glemt=3).koer(a, b)
     assert len(a.handler) == 1 and b.penge == 145
@@ -570,42 +570,51 @@ def test_live_sells_everything_at_the_end(monkeypatch):
 def test_live_wild_coins(monkeypatch, sving, handler, koebt):
     # Et par uden for de mest handlede købes kun, når mønten har svinget nok på Binance, og parret har haft fem køb og fem salg på tre timer.
     monkeypatch.setattr(revolutx, "ANTAL", 0)
-    b, k = Boers(monkeypatch), revolutx_live.Konto("a", 145., mindst=.004, over=0.)
+    b, k, almindelig = Boers(monkeypatch), revolutx_live.Konto("a", 145., mindst=.004, over=0., vild=True), revolutx_live.Konto("b", 145.)
     monkeypatch.setattr(b, "handler_siden", lambda ms, sider=10: [(b.start - 60, "AAA/USD", 100., x) for x in (1., -1.) for _ in range(handler)] if sider > 10 else [])
     monkeypatch.setattr(revolutx_live, "handler_siden", b.handler_siden)
     v = revolutx_live.Vilde(["AAA/USD"], type("T", (), dict(seneste=(0., {"AAA": sving}))))
-    revolutx_live.koer(["AAA/USD"], np.array([.01]), [k], 5, b, v)
-    assert bool(k.handler) == koebt
+    _, set_, naaet = revolutx_live.koer(["AAA/USD"], np.array([.01]), [almindelig, k], 5, b, v)
+    assert bool(k.handler) == koebt == naaet[True] and not almindelig.handler and set_[False] == 0
+
+
+def test_live_closes_before_midnight(monkeypatch):
+    # Der købes ikke den sidste time før midnat, og det, der er købt før, er solgt inden midnat.
+    b, k = Boers(monkeypatch), revolutx_live.Konto("a", 145.)
+    b.nu = b.start = b.start // 86400 * 86400 + 82800
+    b.koer(k)
+    assert not k.handler
+    b, k = Boers(monkeypatch), revolutx_live.Konto("a", 145., levetid=7200)
+    b.nu = b.start = b.start // 86400 * 86400 + 82800 - 300
+    b.koer(k, minutter=65)
+    assert len(k.handler) == 1 and k.handler[0]["maade"] == "tid" and k.handler[0]["solgt"] % 86400 > 86340
 
 
 def test_live_waits_for_fresh_prices(monkeypatch):
     b, k = Boers(monkeypatch), revolutx_live.Konto("a", 145.)
     monkeypatch.setattr(Boers, "seneste", property(lambda self: (self.nu - 10, {})))
-    assert b.koer(k)[1] == 0 and k.penge == 145
+    assert b.koer(k)[1][False] == 0 and k.penge == 145
 
 
 def test_live_accounts(tmp_path, monkeypatch):
-    monkeypatch.setattr(revolutx_live, "vaelg", lambda dag, alle: (["AAA/USD"], np.array([.01])))
+    monkeypatch.setattr(revolutx_live, "vaelg", lambda dag: (["AAA/USD"], np.array([.01])))
     monkeypatch.setattr(revolutx_live, "Binance", lambda moenter, *a: type("T", (), dict(start=lambda self: None))())
     kaldt = []
 
     def koer(par, trin, konti, minutter, kurser, vilde):
-        kaldt.append(konti[0].start)
+        kaldt.append((konti[0].start, konti[-1].navn, konti[-1].start, len(konti)))
         for k in konti:
-            k.penge *= 1.01
+            k.penge *= 1.02 if k.vild else 1.01
             k.handler.append(dict(konto=k.navn, j=0, koebt=100, koebskurs=1.23456789, beloeb=36., solgt=700, salgskurs=1.25, resultat=.01, maade="fast"))
-        return 3600., 7, 6
+        return 3600., {False: 7, True: 9}, {False: 6, True: 8}
     monkeypatch.setattr(revolutx_live, "koer", koer)
-    # før start; første gang; det ekstra forsøg lige efter; anden gang; højst to gange i døgnet; efter slut
-    for nu, i_alt in (("2026-12-22T15:20", 0), ("2026-12-23T05:20", 1), ("2026-12-23T10:41", 1), ("2026-12-23T12:20", 2), ("2026-12-23T19:20", 2), ("2027-01-07T05:20", 2)):
+    for nu, i_alt in (("2026-12-22T23:59", 0), ("2026-12-23T00:01", 1), ("2026-12-23T05:30", 2), ("2027-01-07T00:01", 2)):          # før start, første gang, lige efter, efter slut
         revolutx_live.main(60, tmp_path, datetime.fromisoformat(nu + "+00:00"))
         assert len(kaldt) == i_alt
-    assert kaldt == [145., 146.45]
+    assert kaldt == [(145., "begge-4", 725., 16), (146.45, "begge-4", 739.5, 16)]
     d = revolutx_live.site_data(*revolutx_live.laes(tmp_path))
     assert d["gange"] == 2 and d["timer"] == 2 and (d["set"], d["naaet"]) == (14, 12) and d["konti"][0]["afkast"] == pytest.approx(.0201, abs=1e-5) and d["konti"][7]["handler"] == 2 and len(d["handler"]) == 2
     assert revolutx_live.site_data([], [])["konti"][2]["saldo"] == 725.
-    # Den vilde udgave har egne konti og egne filer.
-    revolutx_live.main(60, tmp_path, datetime.fromisoformat("2026-12-23T05:20+00:00"), vild=True)
+    # De vilde konti har egne filer.
     v = revolutx_live.site_data(*revolutx_live.laes(tmp_path, vild=True), vild=True)
-    assert kaldt[2:] == [145.] and v["gange"] == 1 and [k["id"] for k in v["konti"]] == [f"{navn}-{i}" for navn in ("vild", "begge") for i in range(1, 5)] and len(v["handler"]) == 1
-    assert revolutx_live.site_data(*revolutx_live.laes(tmp_path)) == d
+    assert (v["gange"], v["set"], v["naaet"]) == (2, 18, 16) and [k["id"] for k in v["konti"]] == [f"{navn}-{i}" for navn in ("vild", "begge") for i in range(1, 5)] and v["konti"][0]["afkast"] == pytest.approx(.0404, abs=1e-5)

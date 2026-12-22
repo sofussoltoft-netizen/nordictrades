@@ -2,7 +2,7 @@ name: Bots
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"   # GitHub kan være forsinket; det ændrer ikke resultaterne
+    - cron: "7,22,37,52 * * * *"   # GitHub springer de fleste over, så livebotten starter den også hver halve time; det ændrer ikke resultaterne
   workflow_dispatch:
   push:
     branches: [main]
@@ -11,6 +11,7 @@ concurrency:
   group: bots
 
 permissions:
+  actions: write
   contents: write
   pages: write
   id-token: write
@@ -62,6 +63,15 @@ jobs:
       - uses: actions/deploy-pages@v5
         if: steps.site.outputs.on == 'true'
         id: pages
+      - name: Sæt livebotten i gang igen, hvis den er gået i stå
+        if: always()
+        continue-on-error: true
+        run: |
+          [[ "$(date -u +%F)" > "2026-12-22" && "$(date -u +%F)" < "2027-01-07" ]] || exit 0
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/revolutx_live.yml/runs?per_page=10" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          [ "$n" != 0 ] || gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/revolutx_live.yml/dispatches" -f ref=main
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Meld fejl (kun mellem 12 og 13 UTC, så der ikke kommer en mail hvert kvarter)
         if: steps.bots.outcome == 'failure'
         run: |
