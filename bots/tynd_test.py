@@ -17,7 +17,7 @@ FELT = ("dag", "aab", "pc", "atr", "oms", "kurs", "luk", "r1", "r5", "r20", "gap
 def haendelser(aar):
     """Én række pr. aktiedag med felter, plus købsminut [k x start] og salgskurs/ordre [k x start x mål] og kurs kl. 15.50 / ordre."""
     U = pickle.load(open("tynddata/udvalg.pkl", "rb"))
-    F, B, E, T, S, skaev = [], [], [], [], [], 0
+    F, B, E, T, S, A, skaev = [], [], [], [], [], [], 0
     for y in aar:
         for d, L in pickle.load(open(f"tynddata/minut{y}.pkl", "rb")).items():
             for e, (m, b) in zip(U[d], L):
@@ -27,7 +27,7 @@ def haendelser(aar):
                 if not .8 < b[0, 0] / aab < 1.25:
                     skaev += 1
                     continue
-                f = np.full((len(K), len(START)), 9999, np.int16); x = np.full((len(K), len(START), len(MAAL)), np.nan, np.float32); t50 = np.full(len(K), np.nan, np.float32)
+                af = np.full((len(K), len(START)), np.nan, np.float32); f = np.full((len(K), len(START)), 9999, np.int16); x = np.full((len(K), len(START), len(MAAL)), np.nan, np.float32); t50 = np.full(len(K), np.nan, np.float32)
                 i50 = np.searchsorted(m, 380) - 1
                 for a, k in enumerate(K):
                     gr = aab * (1 - k * atr)
@@ -39,17 +39,19 @@ def haendelser(aar):
                         j = np.flatnonzero(ram & (m >= max(s, m[0] + 1)))
                         if not len(j):
                             continue
-                        f[a, c] = m[j[0]]
+                        f[a, c] = m[j[0]]; af[a, c] = b[j[0] - 1, 3] / gr - 1            # hvor langt over ordren kursen var lige før
                         for g, mt in enumerate(MAAL):
                             x[a, c, g] = luk / gr
                             if mt:
                                 p = np.flatnonzero(b[j[0] + 1:, 1] > gr * (1 + mt * atr) * 1.001)
                                 if len(p):
                                     x[a, c, g] = 1 + mt * atr
-                F.append((d, aab, pc, atr, oms, kurs, luk, r1, r5, r20, gap, trend)); B.append(f); E.append(x); T.append(t50); S.append(n)
+                F.append((d, aab, pc, atr, oms, kurs, luk, r1, r5, r20, gap, trend)); A.append(af); B.append(f); E.append(x); T.append(t50); S.append(n)
     print("TYND", len(F), "aktiedage med minutkurser, forkastet pga. skæv kurs:", skaev, flush=True)
     F = np.array(F, np.float64)
-    return {k: F[:, i] for i, k in enumerate(FELT)}, np.array(B), np.array(E), np.array(T), np.array(S)
+    F = {k: F[:, i] for i, k in enumerate(FELT)}
+    F["afstand"] = np.array(A)
+    return F, np.array(B), np.array(E), np.array(T), np.array(S)
 
 
 def dagsafkast(H, D, dage, k, start, maal, oms, atr, kurs, N, kap, tab, sidst=330, ekstra=None):
@@ -105,6 +107,16 @@ def main():
             for k in (1., 1.5, 2.):
                 a = K.index(k); z = (B[:, a, 0] <= 330) & (F["oms"] >= o[0]) & (F["oms"] < o[1]) & (F["atr"] >= at[0]) & (F["atr"] < at[1]) & (F["kurs"] >= 1)
                 print("TYND  oms %-9s ATR %-4s k %.1f" % (ln, an, k), " | ".join("%+.2f (%.1f) %.1f/dag" % (*[w * f for w, f in zip(tstat(E[z & (ea >= p) & (ea <= q), a, 0, 0].astype(float) - 1, F["dag"][z & (ea >= p) & (ea <= q)]), (100, 1))], (z & (ea >= p) & (ea <= q)).sum() / ((aar >= p) & (aar <= q)).sum()) for p, q in per[:2]), flush=True)
+    print("TYND == var kursen tæt på ordren lige før (så en bot med få penge kunne nå at lægge den ind)? k 1,0, omsætning 0,1-1 mio, ATR over 4 %: snit i % (t), andel af handlerne")
+    z0 = (B[:, 0, 0] <= 330) & (F["oms"] >= 1e5) & (F["oms"] < 1e6) & (F["kurs"] >= 1)
+    af = F["afstand"][:, 0, 0]
+    for a, b in ((-9, .0), (0, .005), (.005, .01), (.01, .02), (.02, .03), (.03, .05), (.05, 9)):
+        z = z0 & (af >= a) & (af < b)
+        print("TYND    afstand %5.1f til %5.1f %%:" % (100 * max(a, -.99), 100 * min(b, 9)), " | ".join("%+.2f (%.1f) %.0f%%" % (*[w * f for w, f in zip(tstat(E[z & (ea >= p) & (ea <= q), 0, 0, 0].astype(float) - 1, F["dag"][z & (ea >= p) & (ea <= q)]), (100, 1))], 100 * (z & (ea >= p) & (ea <= q)).sum() / max((z0 & (ea >= p) & (ea <= q)).sum(), 1)) for p, q in per[:2]))
+    print("TYND == opdelt efter det, man ved ved åbningen (k 1,0, 0,1-1 mio, ATR over 4 %), femtedele fra lav til høj:")
+    for navn, v in (("dage siden i går (r1/ATR)", F["r1"] / F["atr"]), ("5 dage", F["r5"] / F["atr"]), ("20 dage", F["r20"] / F["atr"]), ("gap", F["gap"] / F["atr"]), ("trend", F["trend"] / F["atr"]), ("kurs", F["kurs"]), ("ATR", F["atr"]), ("omsætning", F["oms"]), ("købsminut", B[:, 0, 0].astype(float))):
+        gr = np.nanpercentile(v[z0], (20, 40, 60, 80)); g = np.digitize(v, gr)
+        print("TYND    %-26s" % navn, " | ".join(" ".join("%+.2f(%.0f)" % tuple(w * f for w, f in zip(tstat(E[z0 & (g == i) & (ea >= p) & (ea <= q), 0, 0, 0].astype(float) - 1, F["dag"][z0 & (g == i) & (ea >= p) & (ea <= q)]), (100, 1))) for i in range(5)) for p, q in per[:2]), flush=True)
     V = list(itertools.product(K, START, MAAL, ((3e4, 3e5), (1e5, 1e6), (3e5, 3e6), (1e5, 3e6)), ((.04, 9), (.06, 9), (.09, 9), (.04, .09)), (1., 3.), (1, 3, 5), (150, 330)))
     for kn, kap in (("1.000 kr", 145.), ("5.000 kr", 725.)):
         for tn, tab in (("auktionskurs", .002), ("halvt spread", .005)):

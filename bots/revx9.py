@@ -13,7 +13,7 @@ from .revx6 import hent, tael
 
 
 @nb.njit(cache=True)
-def konto(t, w, p, q, sg, M, H, V, trin, L, hmin, c1, dmin, kv, c2, T, andel, K, maker, arb, taker=.0009, start=10800):
+def konto(t, w, p, q, sg, M, H, V, trin, L, hmin, c1, dmin, kv, c2, T, andel, K, maker, arb, likv, taker=.0009, start=10800):
     """Giver (afkast, handler, omsætning/kapital, tvangssalg, snit af andel i mønter, dybeste punkt, antal ramt af andre), og resultat pr. par i % af kapitalen."""
     P, N = M.shape[0], len(t)
     inv, ind, bid, ask, rest, res = np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P)
@@ -43,7 +43,12 @@ def konto(t, w, p, q, sg, M, H, V, trin, L, hmin, c1, dmin, kv, c2, T, andel, K,
                 if bid[j] > M[j, g] * (1 + arb):
                     if inv[j] <= 0:
                         ind[j] = g
-                    inv[j] += rest[j] / bid[j]; cash -= rest[j] * (1 + maker); res[j] -= rest[j] * (1 + maker); oms += rest[j]; n += 1; na += 1; rest[j] = 0.
+                    if likv:                                                      # hård: tabet tages med det samme, ingen gevinst hvis kursen hopper tilbage
+                        x = rest[j] / bid[j] * M[j, g] * (1 - max(H[j, g], .0005) - taker) - rest[j] * (1 + maker)
+                        cash += x; res[j] += x; oms += 2 * rest[j]; n += 2
+                    else:
+                        inv[j] += rest[j] / bid[j]; cash -= rest[j] * (1 + maker); res[j] -= rest[j] * (1 + maker); oms += rest[j]; n += 1
+                    na += 1; rest[j] = 0.
             if inv[j] > 0 and ask[j] > 0 and ask[j] < M[j, g] * (1 - arb):
                 x = inv[j] * ask[j]
                 cash += x * (1 - maker); res[j] += x * (1 - maker); oms += x; inv[j] = 0.; n += 1; na += 1
@@ -74,7 +79,7 @@ def konto(t, w, p, q, sg, M, H, V, trin, L, hmin, c1, dmin, kv, c2, T, andel, K,
 
 GITTER = [dict(L=L, hmin=hm, c1=.9, dmin=dm, kv=kv, c2=c2, T=14400, andel=an) for L, hm, dm, kv, c2, an in itertools.product(
     (1, 2, 4), (.0005, .001, .0015), (.0015, .0025), (.5, 1., 1.5, 2.), (.4, .7, 1.), (.1, .25))]
-KONTI = {"145 USD": (145., 0., .001), "725 USD": (725., 0., .001), "725 USD, hård": (725., 0., .0005), "725 USD, fast gebyr 0,09 % på bud": (725., .0009, .001)}
+KONTI = {"145 USD": (145., 0., .001, 0), "725 USD": (725., 0., .001, 0), "725 USD, hård (ramt = tab med det samme)": (725., 0., .001, 1), "725 USD, gebyr 0,09 % på faste bud": (725., .0009, .001, 0)}
 FASER = {"valg": ("2026-01-01", "2026-06-30"), "tjek": ("2026-07-01", "2026-09-30"), "laast": ("2026-10-01", "2026-12-31")}
 
 
@@ -94,7 +99,7 @@ def en(x):
     n, X, M, H, V = hent(d)
     tr = np.array([trin.get(s, 0.) for s in n])
     a = (X[:, 0].copy(), X[:, 4].astype(np.int64), X[:, 1].copy(), X[:, 2].copy(), X[:, 3].copy(), M, H, V, tr)
-    U = [[konto(*a, **g, K=K, maker=ma, arb=ar) for g in G] for K, ma, ar in KONTI.values()]
+    U = [[konto(*a, **g, K=K, maker=ma, arb=ar, likv=li) for g in G] for K, ma, ar, li in KONTI.values()]
     return d, n, np.array([[u[0] for u in r] for r in U]), np.array([[u[1] for u in r] for r in U], np.float32)
 
 
