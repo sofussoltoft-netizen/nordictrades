@@ -26,7 +26,7 @@ UDG = {"grund": {}, **{"d %.2f%%" % (100 * d): dict(d=d) for d in (.0025, .003, 
 
 
 @nb.njit(cache=True)
-def dybe2(t2, w2, p2, q2, s2, t3, w3, p3, q3, med, maa, M, H, bs, kt, K, N, d, c, hl, c2, T, y, latb, lat, maker, glid, taker=.0009, start=108000, slut=rx.TRIN - 610):
+def dybe2(t2, w2, p2, q2, s2, t3, w3, p3, q3, med, maa, M, H, bs, kt, K, N, d, c, hl, c2, T, y, latb, lat, maker, glid, taker=.0009, start=108000, slut=rx.TRIN - 610, a0=.0002):
     """med[l]: når andre os ved dette salg (konkurrenter)? maa[j, minut]: må vi have et bud?"""
     P = M.shape[0]; stk = K / N; ejer, siden, salg, brugt, bud, bundet, vent, sidste, sidst_t = np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P), np.full(P, -1e9)
     penge, n, k, l = K, 0, 0, 0; res = np.zeros(P); V = np.zeros(9); score = np.zeros(P); valgt = np.zeros(P, np.bool_); fald = .5 ** (1 / (60 * hl)) if hl > 0 else 1.
@@ -63,7 +63,7 @@ def dybe2(t2, w2, p2, q2, s2, t3, w3, p3, q3, med, maa, M, H, bs, kt, K, N, d, c
             elif bundet[j] > 0: z = 1.5
             if z > vig: vig, hvem, saelg = z, j, False
             if ejer[j] > 0:
-                a = M[j, g - lat] * (1 + (max(c2 * H[j, (g - lat) // 10], .0002) if g - siden[j] < T * 5 else 0.)); z = 0.
+                a = M[j, g - lat] * (1 + (max(c2 * H[j, (g - lat) // 10], a0) if g - siden[j] < T * 5 else 0.)); z = 0.
                 if salg[j] <= 0: z = 1.6 if g >= siden[j] + lat else 0.
                 elif salg[j] < a * .9997: z = 1.9 + 1e3 * (a / salg[j] - 1)
                 elif salg[j] > a * 1.0006: z = .9
@@ -71,7 +71,7 @@ def dybe2(t2, w2, p2, q2, s2, t3, w3, p3, q3, med, maa, M, H, bs, kt, K, N, d, c
         if hvem >= 0:
             j = hvem; V[4] += 1
             if saelg:
-                a = M[j, g - lat] * (1 + (max(c2 * H[j, (g - lat) // 10], .0002) if g - siden[j] < T * 5 else 0.)); V[5] += salg[j] <= 0; salg[j] = np.ceil(a / kt[j] - 1e-9) * kt[j] if kt[j] > 0 else a
+                a = M[j, g - lat] * (1 + (max(c2 * H[j, (g - lat) // 10], a0) if g - siden[j] < T * 5 else 0.)); V[5] += salg[j] <= 0; salg[j] = np.ceil(a / kt[j] - 1e-9) * kt[j] if kt[j] > 0 else a
             else:
                 h = H[j, (g - latb) // 10]; ib -= bundet[j]; ny_ = bundet[j] <= 0; bundet[j] = bud[j] = 0.
                 if valgt[j] and h > 0 and nu < rx.S - 3600:
