@@ -80,6 +80,15 @@ def binance(moenter=None):
     return {m: (float(x["bidPrice"]) + float(x["askPrice"])) / 2 for m, x in _binance("bookTicker", moenter).items() if float(x["bidPrice"]) > 0}
 
 
+def fine():
+    """De mønter, hvis kurs på Binance er til at stole på, fordi afstanden mellem køb og salg er lille."""
+    S = []
+    for _ in range(5):
+        S.append({m: float(x["askPrice"]) / float(x["bidPrice"]) - 1 for m, x in _binance("bookTicker", None).items() if float(x["bidPrice"]) > 0})
+        time.sleep(2)
+    return {m for m in S[0] if np.median([s.get(m, 1.) for s in S]) <= rx.GROV}
+
+
 def udsving(moenter):
     """{mønt: højeste kurs mod laveste de seneste 24 timer, .15 er 15 %}."""
     return {m: float(x["highPrice"]) / float(x["lowPrice"]) - 1 for m, x in _binance("24hr", moenter, type="MINI").items() if float(x["lowPrice"]) > 0}
@@ -104,12 +113,12 @@ class Binance(threading.Thread):
 
 
 def vaelg(dag):
-    """Alle par, som også findes på Binance, og deres mindste kurstrin. Først de mest handlede de foregående 30 dage; kun de 130 mest handlede det seneste døgn undersøges."""
+    """Alle par, som Binance har gode kurser på, og deres mindste kurstrin. Først de mest handlede de foregående 30 dage; kun de 130 mest handlede det seneste døgn undersøges."""
     P = rx.revolut("/configuration/pairs")
     P = P.get("data", P)
     r = rx.revolut("/tickers")
     doegn = {x["symbol"].replace("-", "/"): float(x.get("quote_volume_24h") or 0) * (1.1 if x["symbol"].endswith("EUR") else 1) for x in (r.get("data", r) if isinstance(r, dict) else r)}
-    paa_binance = set(binance())
+    paa_binance = fine()
     L = [p for p in P if p.split("/")[0] in paa_binance and p.split("/")[0] not in rx.UDELADT and p.split("/")[-1] in ("USD", "EUR")]
     top = sorted(L, key=lambda p: -doegn.get(p, 0))[:130]
     top = sorted(top, key=lambda p: -rx.omsaetning(p, dag))[:rx.ANTAL]

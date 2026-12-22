@@ -411,6 +411,10 @@ def test_revolutx_day_covers_every_account():
     af, halv, til = (regn(({"BBB/USD": H["AAA/USD"]}, {"BBB": B["AAA"]}, {"BBB": np.where(np.arange(1440) >= m, .2, .1)})) for m in (1440, 720, 0))
     assert af["vild-1"]["handler"] == R["vild-1"]["handler"] < halv["vild-1"]["handler"] < til["vild-1"]["handler"] and til["hurtig-1"] == R["hurtig-1"]
     assert R["begge-1"]["handler"] < halv["begge-1"]["handler"] < til["begge-1"]["handler"]
+    # Har mønten et stort spread på Binance, er kursen ikke til at stole på, og så købes den ikke. Faste bud har deres egen regel.
+    B["AAA"] = B["AAA"][0], revolutx.GROV * 1.1
+    G = regn()
+    assert all(G[f"{navn}-1"]["handler"] == 0 for navn in ("glemte", "hurtig", "vild", "begge")) and G["fastebud-1"] == R["fastebud-1"]
 
 
 def test_revolutx_swing_uses_only_the_past(monkeypatch):
@@ -594,6 +598,14 @@ def test_live_waits_for_fresh_prices(monkeypatch):
     b, k = Boers(monkeypatch), revolutx_live.Konto("a", 145.)
     monkeypatch.setattr(Boers, "seneste", property(lambda self: (self.nu - 10, {})))
     assert b.koer(k)[1][False] == 0 and k.penge == 145
+
+
+def test_live_drops_coins_with_coarse_prices(monkeypatch):
+    # WLFI koster 0,0063 USDT, og mindste kurstrin på Binance er 0,0001. BBB har et stort spread i ét af de fem billeder.
+    svar = iter([{"AAA": (100., 100.01), "WLFI": (.0063, .0064), "BBB": (10., 10.5 if i == 2 else 10.01), "CCC": (0., 1.)} for i in range(5)])
+    monkeypatch.setattr(revolutx_live, "_binance", lambda sti, moenter: {m: dict(bidPrice=str(b), askPrice=str(a)) for m, (b, a) in next(svar).items()})
+    monkeypatch.setattr(revolutx_live.time, "sleep", lambda s: None)
+    assert revolutx_live.fine() == {"AAA", "BBB"}
 
 
 def test_live_accounts(tmp_path, monkeypatch):
