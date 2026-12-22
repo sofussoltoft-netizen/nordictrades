@@ -22,4 +22,9 @@ jobs:
           path: smaadata
           key: smaadata-${{ github.run_id }}
           restore-keys: smaadata-
-      - run: python -m bots.dip2
+      - uses: actions/cache/restore@v4
+        with:
+          path: cfddata
+          key: cfddata-${{ github.run_id }}
+          restore-keys: cfddata-
+      - run: python -m bots.kombi
