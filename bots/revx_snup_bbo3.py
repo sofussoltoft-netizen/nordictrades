@@ -15,7 +15,7 @@ from . import revolutx as rx
 from . import revolutx_ny as ny
 from .revx_snup_bbo2 import laes
 
-warnings.filterwarnings("ignore"); MAPPE = "revxdata"; REGLER = {"låst": (.003, .8, 0), "hurtig": (.004, 0., 0), "vild": (.004, 0., 1)}
+warnings.filterwarnings("ignore"); MAPPE = "revxdata"; REGLER = {"låst": (.003, .8, 0, 7200, 9.), "hurtig": (.004, 0., 0, 7200, 9.), "vild": (.004, 0., 1, 7200, 9.), "begge": (.004, .8, 1, 14400, -.001)}
 
 
 def sving(moent, t0, t1):
@@ -32,13 +32,14 @@ def sving(moent, t0, t1):
     v = np.lib.stride_tricks.sliding_window_view(x, 1440, 1); return np.nanmax(v[0], 1) / np.nanmin(v[1], 1) - 1
 
 
-def konto(tid, bid, ask, M, h, ok, T, K, c2, slip=1, andre=0., gebyr=0., seed=0, frist=7200):
+def konto(tid, bid, ask, M, h, ok, T, K, c2, slip=1, andre=0., gebyr=0., seed=0, frist=7200, y0=9.):
     rng = np.random.default_rng(seed); n, P = ask.shape; penge, ejer, siden, kost, vent = K, np.zeros(P), np.zeros(P), np.zeros(P), np.zeros(P); koeb = 0; g = []; nr = [np.searchsorted(t[:, 0], tid) for t in T]; maade = [0, 0, 0]
     for k in range(601, n):
         for j in np.flatnonzero(ejer):
             s = M[k - slip, j] * (1 + (max(c2 * h[k - slip, j], .0002) if tid[k] - siden[j] < frist / 2 else 0.)); y = 0.
             if tid[k] - siden[j] > frist or k == n - 1 or not s > 0: y = ejer[j] * bid[k, j] * (1 - rx.TAKER); maade[2] += 1
             elif bid[k, j] >= s: y = ejer[j] * bid[k, j] * (1 - rx.TAKER); maade[1] += 1             # vores salgsbud rammer et købsbud med det samme: øjeblikkelig handel
+            elif y0 < 1 and tid[k - slip] > siden[j] and min(bid[k - slip, j] / M[k - slip, j], bid[k - slip - 1, j] / M[k - slip - 1, j], bid[k, j] / M[k - slip, j]) > 1 + y0: y = ejer[j] * bid[k, j] * (1 - rx.TAKER); maade[1] += 1
             else:
                 t = T[j][nr[j][k - 1]:nr[j][k]]; t = t[t[:, 1] > s * 1.00002]
                 if len(t) and tid[k - 1] - siden[j] >= slip:
@@ -81,20 +82,32 @@ def main():
                 if not U: print("B3 A over %.1f%% %-18s ingen" % (100 * x, navn)); continue
                 u = np.array(U, float); n = u[:, 2] > 0; s = u[:, 0] > 0; f = lambda a: "ingen" if not len(a) else "kant %+.2f%%, efter 1 min bud %+.2f%% / Binance %+.2f%%, efter 15 min bud %+.2f%%" % tuple(np.nanmean(a[:, i]) for i in (4, 5, 6, 7))
                 print("B3 A over %.1f%% %-18s %d køb (%.1f i timen), %.0f USD | synlige 0,3 s før: %.0f%% (%.0f%% af pengene), 1 s før: %.0f%% | synlige: %s | usynlige: %s, bedste salgsbud lå %+.2f%% over" % (100 * x, navn, n.sum(), n.sum() / timer, u[:, 3].sum(), 100 * s[n].mean(), 100 * u[s, 3].sum() / u[:, 3].sum(), 100 * u[n, 1].mean(), f(u[n & s]), f(u[n & ~s]), np.nanmean(u[n & ~s, 8]) if (n & ~s).any() else 0), flush=True)
+        TS = [H[p][H[p][:, 3] < 0][:, :3] if p in H else np.zeros((0, 3)) for p in par]
+        for x in (-.001, .003):
+            for navn, m in (("top 56", top), ("andre par", paa & ~top)):
+                U = []
+                for j in np.flatnonzero(m):
+                    sidst = -99.
+                    for a, p, q in TS[j]:
+                        k = np.searchsorted(tid, a - .3, side="right") - 1; k2 = np.searchsorted(tid, a - 1.05, side="right") - 1
+                        if k2 < 600 or not (grund[k, j] and p > M[k, j] * (1 + x) and p > M[k2, j] * (1 + x)): continue
+                        U.append((bid[k, j] >= p * (1 - 2e-6), a - sidst > 5, p * q)); sidst = a
+                if U: u = np.array(U, float); print("B3 A2 købsbud mindst %+.1f%% mod Binance, %-10s %d salg (%.1f i timen) | synlige 0,3 s før: %.0f%% (%.0f%% af pengene)" % (100 * x, navn, (u[:, 1] > 0).sum(), (u[:, 1] > 0).sum() / timer, 100 * u[u[:, 1] > 0, 0].mean(), 100 * u[u[:, 0] > 0, 2].sum() / u[:, 2].sum()), flush=True)
         # B) konto på de rigtige bud
-        for navn, (x, c2, w) in REGLER.items():
+        for navn, (x, c2, w, frist, y0) in REGLER.items():
             ok = grund & (ask * (1 + x) < M) & (top | (vild if w else False)) & paa
             for sag, (slip, andre, gebyr) in {"som regnet": (1, 0., 0.), "mellem": (2, .5, 0.), "hårdt": (3, .8, .0009)}.items():
-                r = [konto(tid, bid, ask, M, h, ok, T, 145., c2, slip, andre, gebyr, s) for s in range(5 if andre else 1)]; g = np.concatenate([v[2] for v in r])
+                r = [konto(tid, bid, ask, M, h, ok, T, 145., c2, slip, andre, gebyr, s, frist, y0) for s in range(5 if andre else 1)]; g = np.concatenate([v[2] for v in r])
                 print("B3 B rigtige bud  %-6s %-10s i alt %+.2f%% (%+.3f%% i timen) | køb %.0f, solgt til købere/købsbud/til sidst %s | pr. handel %+.2f%%, median %+.2f%%, plus %.0f%%, værst %+.2f%%" % (navn, sag, 100 * np.mean([v[0] for v in r]), 100 * np.mean([v[0] for v in r]) / timer, np.mean([v[1] for v in r]), "/".join("%.0f" % np.mean([v[3][i] for v in r]) for i in range(3)), *(100 * f(g) if len(g) else 0 for f in (np.mean, np.median, lambda y: (y > 0).mean(), np.min))), flush=True)
         t0 = tid[0]; N = int((tid[-1] - t0) * 10); ix = np.searchsorted(tid - t0, np.arange(N) / 10, side="right") - 1; sek = np.maximum(np.searchsorted(tid - t0, np.arange(N // 10 + 1), side="right") - 1, 0); js = np.flatnonzero(top | (vild.any(0) & paa)); MM = M[np.maximum(ix, 0)][:, js].T.astype(np.float32); MM[~np.isfinite(MM)] = 1e-9; hh = np.where(np.isfinite(h[sek][:, js]) & grund[sek][:, js], h[sek][:, js], 0.).T
         koeb = np.concatenate([np.c_[T[j] - [t0, 0, 0], np.full(len(T[j]), i)] for i, j in enumerate(js)]); koeb = koeb[np.argsort(koeb[:, 0], kind="stable")]; jk = js[koeb[:, 3].astype(int)]; k_ = np.clip(np.searchsorted(tid - t0, koeb[:, 0] - .3, side="right") - 1, 0, None); syn = ask[k_, jk] <= koeb[:, 1] * (1 + 2e-6)
+        TS = [H[p][H[p][:, 3] < 0][:, :3] if p in H else np.zeros((0, 3)) for p in par]; saelg = np.concatenate([np.c_[TS[j] - [t0, 0, 0], np.full(len(TS[j]), i)] for i, j in enumerate(js)]); saelg = saelg[np.argsort(saelg[:, 0], kind="stable")]
         Y = np.concatenate([np.c_[(s := rx.samlet(H[par[j]] - [t0, 0, 0, 0])), np.full(len(s), i)] for i, j in enumerate(js) if par[j] in H]); Y = Y[np.argsort(Y[:, 0], kind="stable")]; kol = lambda x: (x[:, 0].copy(), x[:, -1].astype(np.int64), x[:, 1].copy(), x[:, 2].copy())
-        for navn, (x, c2, w) in REGLER.items():
+        for navn, (x, c2, w, frist, y0) in REGLER.items():
             m = top[jk] | (vild[k_, jk] if w else False)
             for ekstra, mm in (("", m), (", kun synlige", m & syn)):
                 for sag, (andre, *a) in (("som regnet", rx.NORMAL), ("mellem", (.5, 10, 20, 0., 0.)), ("hårdt", rx.HAARDT)):
-                    q = [ny.glemte(*kol(koeb[mm]), *kol(y), y[:, 3].copy(), MM, hh, np.zeros(len(js)), 145., *a, x, c2, start=6100, slut=N - 20) for y in (Y[np.random.default_rng(i).random(len(Y)) >= andre] for i in range(5 if andre else 1))]
+                    q = [ny.glemte(*kol(koeb[mm]), *kol(saelg[g.random(len(saelg)) >= andre]), *kol(y), y[:, 3].copy(), MM, hh, np.zeros(len(js)), 145., *a, x, c2, frist, y0, start=6100, slut=N - 20) for g, y in ((g, Y[g.random(len(Y)) >= andre]) for g in map(np.random.default_rng, range(5 if andre else 1)))]
                     print("B3 B regnestykket %-6s %-10s i alt %+.2f%% (%+.3f%% i timen) | handler %.0f%s" % (navn, sag, 100 * (np.mean([v[0] for v in q]) / 145 - 1), 100 * (np.mean([v[0] for v in q]) / 145 - 1) / timer, np.mean([v[1] for v in q]), ekstra), flush=True)
 
 
