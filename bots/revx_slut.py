@@ -12,7 +12,8 @@ from .revx9 import trin_af
 
 MAPPE = "revxdata"
 VALGT = (.001, .9, .0025, 1., .7)                                   # låst 22. dec. kl. 15:47 UTC ud fra januar-juni
-NY = eval(os.environ.get("NY", "None"))
+NY = (.002, .95, .0015, .75, .7)                                    # låst 22. dec. kl. 16:42 UTC ud fra otte dage i september-december (revxH), før de seks usete dage var åbnet
+USET = ["2026-10-14", "2026-10-29", "2026-11-09", "2026-11-22", "2026-12-07", "2026-12-19"]      # åbnes én gang for begge regler
 MAADER = {"som regnet": (0., 0), "andre tager halvdelen": (.5, 0), "hård": (0., 1), "halvdelen og hård": (.5, 1)}
 
 
@@ -49,8 +50,8 @@ def main():
         print("SL regel", regel)
         for i, K in enumerate(("1.000 kr", "5.000 kr")):
             for j, navn in enumerate(MAADER):
-                for pn, fra, til in (("jan-jun", "2026-01", "2026-07"), ("jul-sep", "2026-07", "2026-10"), ("okt-dec", "2026-10", "2027"), ("alle", "", "9")):
-                    ix = [k for k, d in enumerate(dage) if fra <= d < til]
+                for pn, fra, til in (("jan-jun", "2026-01", "2026-07"), ("jul-sep", "2026-07", "2026-10"), ("okt-dec", "2026-10", "2027"), ("USETE", "", ""), ("alle", "", "9")):
+                    ix = [k for k, d in enumerate(dage) if (d in USET if pn == "USETE" else fra <= d < til)]
                     if ix:
                         x = A[ix, i, j, q]
                         print("SL %s %-22s %-8s %s | handler %.0f omsat %.1fx udnyttet %.1f%s" % (K, navn, pn, tael(x[:, 0]), *x[:, 1:].mean(0), " | " + " ".join("%+.2f" % (100 * y) for y in x[:, 0]) if len(ix) < 20 else ""), flush=True)
