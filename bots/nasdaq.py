@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np
 from . import config as C
 from .data import NY, alpaca_headers
+from .short_live import Api
 
 START = "2026-12-23"
 DAGE, BREDDE, TJEK, UD = (14, 30, 60, 90), (1., 1.25, 1.5, 2.), (6, 12), ("bånd og snitpris", "bånd", "modsat bånd", "snitpris")
@@ -72,9 +73,10 @@ def dagens(dage, i):
     h = np.r_[0, p[:-1]]                                         # besluttes ved barens slut, handles ved næste åbning
     r = np.r_[a[1:, 0] / a[:-1, 0], a[-1, 3] / a[-1, 0]] - 1
     g = np.cumsum(h * r)
-    return dict(dag=dage[i][0], aab=round(a[0, 0], 4), luk=round(a[-1, 3], 4), udsving=round(udsving, 6), brutto=round(g[-1], 7),
-                handlet=round(np.abs(np.diff(h, prepend=0)).sum() + abs(h[-1]), 5), dybest=round(min(g.min(), 0), 7),
-                koeb=round(np.maximum(h, 0).mean(), 4), short=round(np.maximum(-h, 0).mean(), 4))
+    tal = dict(aab=(a[0, 0], 4), luk=(a[-1, 3], 4), udsving=(udsving, 6), brutto=(g[-1], 7),
+               handlet=(np.abs(np.diff(h, prepend=0)).sum() + abs(h[-1]), 5), dybest=(min(g.min(), 0), 7),
+               koeb=(np.maximum(h, 0).mean(), 4), short=(np.maximum(-h, 0).mean(), 4))
+    return dict(dag=dage[i][0], **{k: round(float(x), n) for k, (x, n) in tal.items()})
 
 
 def gearing(d, maal):
@@ -93,3 +95,67 @@ def regnskaber(dage):
             k.append([d["dag"], round(eq, 4), round(w, 2), round(r, 6)])
         ud[bot] = k
     return ud
+
+
+# ---------- hentning ----------
+
+def lukketid(x):
+    D = date.fromisoformat(x["date"])
+    return datetime(D.year, D.month, D.day, int(x["close"][:2]), int(x["close"][-2:]), tzinfo=NY).timestamp()
+
+
+def saml(rows, kal):
+    """Alpacas 5-minutters kurser som [(dato, (78,5))]. På halve børsdage fyldes resten af dagen op med lukkekursen."""
+    ud = {x["date"]: np.full((BARER, 5), np.nan) for x in kal}
+    slut = {x["date"]: lukketid(x) for x in kal}
+    for b in rows:
+        t = datetime.fromisoformat(b["t"].replace("Z", "+00:00")).astimezone(NY)
+        k, d = (t.hour * 60 + t.minute - 570) // C.BAR_MIN, str(t.date())
+        if d in ud and 0 <= k < BARER and t.timestamp() < slut[d]:
+            ud[d][k] = b["o"], b["h"], b["l"], b["c"], b["v"]
+    for x in kal:
+        a, sidste = ud[x["date"]], int(slut[x["date"]] - datetime.fromisoformat(x["date"] + "T09:30").replace(tzinfo=NY).timestamp()) // 300 - 1
+        if np.isnan(a[[0, sidste], 3]).any():
+            raise ValueError(f"QQQ mangler kurser den {x['date']}")
+    return [(d, fyld(a)) for d, a in sorted(ud.items())]
+
+
+def hent(api, fra, til):
+    kal = api("https://paper-api.alpaca.markets/v2/calendar", start=str(fra), end=til)
+    kal = [x for x in kal if x["date"] <= til]
+    iso = datetime.fromtimestamp(lukketid(kal[-1]) - 1, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return saml(api.bars(["QQQ"], 1, timeframe="5Min", adjustment="split", start=f"{fra}T09:00:00Z", end=iso)["QQQ"], kal)
+
+
+def update(data, now):
+    """Afregner alle færdige børsdage, der mangler."""
+    f = data / "nasdaq_dage.csv"
+    dage = list(csv.DictReader(f.open())) if f.exists() else []
+    today, since = str(datetime.fromtimestamp(now, NY).date()), dage[-1]["dag"] if dage else START
+    if alpaca_headers() and today >= since:
+        api = Api()
+        nye = [x["date"] for x in api("https://paper-api.alpaca.markets/v2/calendar", start=since, end=today)
+               if x["date"] >= START and (not dage or x["date"] > since) and now >= lukketid(x) + 30 * 60]
+        if nye:
+            alle = hent(api, date.fromisoformat(nye[0]) - timedelta(days=160), nye[-1])
+            rows = [dagens(alle, i) for i, (d, _) in enumerate(alle) if d in nye]
+            with f.open("a", newline="") as h:
+                w = csv.DictWriter(h, KOL, lineterminator="\n")
+                if not dage:
+                    w.writeheader()
+                w.writerows(rows)
+            dage += rows
+            print("nasdaq", len(rows), "nye dage")
+    return dage
+
+
+def site_data(dage):
+    bots = []
+    for bot, k in regnskaber(dage).items():
+        eq = k[-1][1] if k else C.START_CAPITAL
+        bots.append(dict(id=bot, maal=KONTI[bot], saldo=eq, afkast=eq / C.START_CAPITAL - 1, gearing=k[-1][2] if k else None,
+                         vaerste=min([0, *(x[3] for x in k)]), plus=sum(x[3] > 0 for x in k), handlet=sum(x[3] != 0 for x in k),
+                         kurve=[x[:2] for x in k]))
+    seneste = [dict(dag=d["dag"], nasdaq=float(d["luk"]) / float(d["aab"]) - 1, koeb=float(d["koeb"]), short=float(d["short"]),
+                    resultat=float(d["brutto"]) - OMK * float(d["handlet"])) for d in dage[::-1][:50]]
+    return dict(start=START, bots=bots, dage=seneste)
