@@ -336,14 +336,14 @@ def test_fastebud_old_bids_are_exploited():
     assert udnyttet == haard[3] == 1 and n == 2 and haard[0] == pytest.approx(145 + 145 / 4 * (98 * (1 - .002 - revolutx.TAKER) / 99.75 - 1))
 
 
-def glemte_dag(koeb, handler=(), maade=revolutx.NORMAL, slut=3000):
+def glemte_dag(koeb, handler=(), maade=revolutx.NORMAL, slut=3000, regel=()):
     """Ét par, som stiger fra 100 til 101 i trin 1.000. koeb: [(trin, kurs, mængde)], de salgsbud, andre købte. handler: som i fastebud_dag."""
     k, x = np.array(koeb, float).reshape(-1, 3), np.array(handler, float).reshape(-1, 4)
     m = np.full((1, revolutx.TRIN), 100., np.float32)
     m[0, FRA + 1000:] = 101
     nul = lambda y: np.zeros(len(y), int)
     return revolutx.glemte((FRA + k[:, 0]) / 10 + .01, nul(k), k[:, 1], k[:, 2], (FRA + x[:, 0]) / 10 + .01, nul(x), x[:, 1], x[:, 2], x[:, 3], m, np.array([.0002]), np.full((1, revolutx.S), .002),
-                           np.array([0.]), 145., *maade[1:], slut=FRA + slut)
+                           np.array([0.]), 145., *maade[1:], *regel, slut=FRA + slut)
 
 
 def test_glemte_buys_a_forgotten_ask_and_sells_above_the_market():
@@ -362,6 +362,13 @@ def test_glemte_only_buys_what_was_already_forgotten():
     saldo, n, *_ = glemte_dag([(1060, 100.1, 10)], [(1200, 101.2, 10, 1)], revolutx.HAARDT)
     v = 145 / 4
     assert n == 2 and saldo == pytest.approx(145 - v * 1.0009 + v / 100.1 / 1.0005 * 101 * 1.0016 * .9991)
+
+
+def test_glemte_quick_version_sells_in_the_middle():
+    # Sælger 0,02 % over midten i stedet for 0,16 %, så et køb til 101,1 er nok. Et salgsbud 0,35 % under Binance er ikke billigt nok.
+    koeb, handler, v = [(1020, 100.1, 10)], [(1100, 101.1, 10, 1)], 145 / 4
+    assert glemte_dag(koeb, handler)[0] < glemte_dag(koeb, handler, regel=revolutx.HURTIG)[0] == pytest.approx(145 - v * 1.0009 + v / 100.1 * 101 * 1.0002)
+    assert glemte_dag([(1020, 100.65, 10)])[1] == 2 and glemte_dag([(1020, 100.65, 10)], regel=revolutx.HURTIG)[1] == 0
 
 
 def test_glemte_sells_everything_at_the_end():
@@ -426,7 +433,7 @@ def test_revolutx_accounts(tmp_path, monkeypatch):
     revolutx.main(nu, tmp_path)
     revolutx.main(nu, tmp_path)                     # den 25. mangler hos Binance, så der kommer ikke mere
     rows = revolutx.laes(tmp_path)
-    assert spurgt == [("2026-12-23", ["AAA/USD"]), ("2026-12-24", ["AAA/USD"])] and len(rows) == 20
+    assert spurgt == [("2026-12-23", ["AAA/USD"]), ("2026-12-24", ["AAA/USD"])] and len(rows) == 2 * len(revolutx.SALDO) == 28
     b = revolutx.site_data(rows)["bots"]
     assert b[0]["saldo"] == pytest.approx(145 * 1.01 ** 2, abs=1e-3) and b[9]["afkast"] == pytest.approx(.0201, abs=1e-5) and b[0]["plus"] == b[0]["dage"] == 2
     assert revolutx.site_data([])["bots"][3]["saldo"] == 725
@@ -488,6 +495,14 @@ def test_live_does_not_get_a_bid_that_moved(monkeypatch):
     assert len(a.handler) == 1 and b.penge == 145
 
 
+def test_live_quick_version(monkeypatch):
+    # Den ene sælger midt i markedet og får solgt, den anden vil have mere, og den tredje synes ikke, at 0,8 % er billigt nok.
+    a, b, c = revolutx_live.Konto("a", 145.), revolutx_live.Konto("b", 145., mindst=.004, over=0.), revolutx_live.Konto("c", 145., mindst=.009)
+    Boers(monkeypatch, koeb=[(t, "AAA/USD", 101.1) for t in range(215, 260)]).koer(a, b, c)
+    assert [h["maade"] for h in a.handler] == ["tid"] and [h["maade"] for h in b.handler] == ["fast"] and not c.handler
+    assert b.handler[0]["salgskurs"] == pytest.approx(101.03)
+
+
 def test_live_sells_everything_at_the_end(monkeypatch):
     k = revolutx_live.Konto("a", 725., gebyr=.0009, dyrere=.0005)
     Boers(monkeypatch).koer(k)
@@ -519,5 +534,5 @@ def test_live_accounts(tmp_path, monkeypatch):
         assert len(kaldt) == i_alt
     assert kaldt == [145., 146.45]
     d = revolutx_live.site_data(*revolutx_live.laes(tmp_path))
-    assert d["gange"] == 2 and d["timer"] == 2 and (d["set"], d["naaet"]) == (14, 12) and d["konti"][0]["afkast"] == pytest.approx(.0201, abs=1e-5) and d["konti"][3]["handler"] == 2 and len(d["handler"]) == 2
+    assert d["gange"] == 2 and d["timer"] == 2 and (d["set"], d["naaet"]) == (14, 12) and d["konti"][0]["afkast"] == pytest.approx(.0201, abs=1e-5) and d["konti"][7]["handler"] == 2 and len(d["handler"]) == 2
     assert revolutx_live.site_data([], [])["konti"][2]["saldo"] == 725.
