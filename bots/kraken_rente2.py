@@ -40,10 +40,10 @@ def en(s):
 
 
 def main():
-    t0 = time.time(); os.makedirs("nyheddata", exist_ok=True); S = sorted(t["symbol"] for t in hent("https://futures.kraken.com/derivatives/api/v3/tickers")["tickers"] if t["symbol"].startswith("PF_") and not t.get("suspended"))[I::N]
+    t0 = time.time(); os.makedirs("revxdata", exist_ok=True); S = sorted(t["symbol"] for t in hent("https://futures.kraken.com/derivatives/api/v3/tickers")["tickers"] if t["symbol"].startswith("PF_") and not t.get("suspended"))[I::N]
     if os.environ.get("KUN"): S = [f"PF_{m}USD" for m in os.environ["KUN"].split(",")]
     with ThreadPoolExecutor(6) as ex: R = list(ex.map(en, S))
-    pickle.dump(R, open(f"nyheddata/kraken_rente_{I}.pkl", "wb")); print("KR2 del", I, len(R), "futures, sek", round(time.time() - t0), "| rækker rente/indeks/bud i alt", *(sum(len(r[k]) for r in R) for k in (1, 2, 3)), "| eksempel", R[0][0], R[0][1][-2:].tolist(), "indeks mod midt:", [round(100 * (sum(x[1:3]) / 2 / y[4] - 1), 3) for x, y in zip(R[0][3][-3:], R[0][2][-3:])] if len(R[0][2]) else None, flush=True)
+    pickle.dump(R, open(f"revxdata/kraken_rente_{I}.pkl", "wb")); print("KR2 del", I, len(R), "futures, sek", round(time.time() - t0), "| rækker rente/indeks/bud i alt", *(sum(len(r[k]) for r in R) for k in (1, 2, 3)), "| eksempel", R[0][0], R[0][1][-2:].tolist(), "indeks mod midt:", [round(100 * (sum(x[1:3]) / 2 / y[4] - 1), 3) for x, y in zip(R[0][3][-3:], R[0][2][-3:])] if len(R[0][2]) else None, flush=True)
 
 
 if __name__ == "__main__":
