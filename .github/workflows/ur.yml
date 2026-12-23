@@ -1,0 +1,34 @@
+name: Ur
+
+# Tager over, når Revolut X-forsøget slutter: starter hjemmesiden hver halve time, fordi GitHub springer de fleste planlagte kørsler over.
+# Meldings-forsøget varer til sommeren 2027 og skal måle priserne, mens en melding er ny. Hver kørsel varer godt fem timer og starter selv den næste.
+# bots.yml sætter uret i gang. Vil du stoppe det, så slå denne workflow fra på GitHub.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ur
+
+permissions:
+  actions: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  SIDSTE_DAG: "2027-07-01"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Start hjemmesiden hver halve time
+        run: |
+          for i in $(seq 11); do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/bots.yml/dispatches" -f ref=main || true
+            sleep 1750
+          done
+      - name: Start den næste
+        if: ${{ !cancelled() }}
+        run: |
+          [[ "$(date -u +%F)" > "$SIDSTE_DAG" ]] && exit 0
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ur.yml/dispatches" -f ref=main
