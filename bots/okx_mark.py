@@ -39,19 +39,22 @@ def bog(i, usd=1000):
 
 
 I = {}
+KILDE = os.environ.get("KILDE", "upbit")
 
 
 def main():
     I.update({x["instId"]: x for x in hent(f"{O}public/instruments?instType=FUTURES").get("data", []) if "XPERP" in x["instId"]}); N = {k.split("-")[0]: k for k in I}; H = os.path.dirname(__file__); E, sidst = [], {}
-    for fil, valg in (("korea_liste.txt", lambda y: y.startswith("noteres") and y.endswith("upbit")), ("kort_liste.txt", lambda y: True)):
+    for fil, valg in (("korea_liste.txt", lambda y: y.startswith("noteres") and y.endswith(KILDE)),) + ((("kort_liste.txt", lambda y: True),) if KILDE == "upbit" else ()):
         for l in open(os.path.join(H, fil)):
             p = l.split(); t, m, ty = int(float(p[0])), p[1], p[2]
             if valg(ty) and t > 1774800000:
                 if t - sidst.get((m, fil), 0) >= 86400: E.append((t, m, "upbit" if fil.startswith("korea") else "binance"))
                 sidst[m, fil] = t
+    if KILDE != "upbit":                    # kun de meldinger, Upbit ikke selv er kommet med inden for et døgn
+        P = [(int(a), b) for a, b, c in (l.split() for l in open(os.path.join(H, "korea_liste.txt"))) if c.startswith("noteres") and c.endswith("upbit")]; E = [(t, m, "upbit") for t, m, k in E if not any(b == m and abs(a - t) < 86400 for a, b in P)]; print("KQ kilde", KILDE, len(E))
     K = {}
     for x in pickle.load(open(FIL, "rb")):
-        if x[2].startswith("noteres") and x[2].endswith("upbit"): K[x[0], x[1]] = handel(x, stop=30)
+        if x[2].startswith("noteres") and x[2].endswith(KILDE): K[x[0], x[1]] = handel(x, stop=30)
     for x in pickle.load(open(FIL2, "rb")): K[x[0], x[1]] = handel(x)
     V = [e for e in E if e[1] in N and int(I[N[e[1]]]["listTime"]) / 1000 < e[0]]; print("KQ hændelser siden 30. marts 2026:", {k: sum(e[2] == k for e in E) for k in ("upbit", "binance")}, "| havde future på OKX:", {k: sum(e[2] == k for e in V) for k in ("upbit", "binance")}, "| kunne handles på Kraken:", {k: sum(K.get(e[:2]) is not None for e in E if e[2] == k) for k in ("upbit", "binance")}, flush=True)
 
