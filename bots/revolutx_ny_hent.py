@@ -23,7 +23,7 @@ if __name__ == "__main__":
         G, C = (pickle.load(open(x, "rb")) for x in f[:2]); G2, W, C2, trin = pickle.load(open(f[2], "rb"))
         print("NH samme 56 par:", set(H) == set(G), "| kun nu:", sorted(set(H) - set(G)), "| kun før:", sorted(set(G) - set(H)), "| ens handler:", sum(ens(H[p], G[p]) for p in H if p in G), "af", len(H))
         print("NH samme vilde par:", set(H2) == set(G2), "| kun nu:", sorted(set(H2) - set(G2)), "| kun før:", sorted(set(G2) - set(H2)), "| ens handler:", sum(ens(H2[p], G2[p]) for p in H2 if p in G2), "af", len(H2))
-        print("NH ens kurser:", sum(ens(np.asarray(B[m]), np.asarray(C[m])) for m in B if m in C), "af", len(B), "| ens udsving:", sum(ens(V[m], W[m]) for m in V if m in W), "af", len(V))
+        print("NH ens kurser:", sum(ens(np.asarray(B[m][0]), np.asarray(C[m][0])) and abs(B[m][1] - C[m][1]) < 1e-9 for m in B if m in C), "af", len(B), "| ens udsving:", sum(ens(V[m], W[m]) for m in V if m in W), "af", len(V))
         gl = {r["konto"]: r for r in ny.regn(DAG, G, C, trin, dict(ny.SALDO), (G2, C2, W))}
     else: gl = {}; print("NH mangler i cachen:", [x for x in f if not os.path.exists(x)])
     for k, r in ny_.items(): print("NH %-11s hentet nu %+.3f%% (%s handler)%s" % (k, 100 * r["afkast"], r["handler"], " | fra søgningens kurser %+.3f%% (%s handler)" % (100 * gl[k]["afkast"], gl[k]["handler"]) if k in gl else ""))
