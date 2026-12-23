@@ -19,7 +19,7 @@ jobs:
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
       - uses: actions/cache/restore@v4
         with:
-          path: onexdata
-          key: onexdata-${{ github.run_id }}
-          restore-keys: onexdata-
-      - run: python -W ignore -m bots.onex_dag
+          path: nyheddata
+          key: nyheddata-${{ github.run_id }}
+          restore-keys: nyheddata-
+      - run: python -W ignore -m bots.nyhed_vis
