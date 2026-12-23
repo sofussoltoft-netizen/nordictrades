@@ -89,7 +89,9 @@ def dag_ind(dag):
     return S, (ev[:, 0], I(ev[:, 1]), ev[:, 2], ev[:, 3], I(ev[:, 4]), I(ev[:, 5]), np.concatenate(P), np.concatenate(Q), ev[:, 6], fo[:, 0], I(fo[:, 1]), fo[:, 2], b, r, bo[:, :, 2], bo[:, :, 3], s60, uro)
 
 
-UDG = [(x, N, hl, t, z, s, u, sd, y) for x, N, hl, t, z, (s, u), sd, y in itertools.product((.0075, .01, .015, .02), (5, 10, 20), (6., 24.), (15., 60., 240.), (.003, 9.), ((1.5, .4), (.7, .4), (.4, .4)), (0,), (9.,))]
+DYBT = [(x, N, hl, t, z, s, u, 0, 9.) for x, N, hl, t, z, (s, u) in itertools.product((.0075, .01, .015, .02), (5, 10, 20), (6., 24.), (15., 60., 240.), (.003, 9.), ((1.5, .4), (.7, .4), (.4, .4)))]      # ud til markedsprisen
+TAET = [(x, N, 6., t, -9., s, u, 0, y) for x, N, t, (s, u), y in itertools.product((.002, .003, .005, .0075, .01, .015), (5, 15), (30., 240.), ((1.5, .4), (.4, .4), (.2, .15)), (0., .001, .002, .004))]      # ud med en fast ordre, markedet efter t minutter
+UDG = {"dybt": DYBT, "taet": TAET}[os.environ.get("GITTER", "dybt")]
 
 
 def koer(a):
@@ -102,13 +104,13 @@ def koer(a):
 
 
 def main():
-    t0 = time.time(); G = float(os.environ.get("GEARING", "1")); dage = sorted(f[-14:-4] for f in glob.glob("revxdata/handler_*.pkl")); Ks = (145., 725.); liste = UDG
+    t0 = time.time(); G = float(os.environ.get("GEARING", "1")); dage = sorted(f[-14:-4] for f in glob.glob("revxdata/handler_*.pkl")); Ks = tuple(float(k) for k in os.environ.get("KS", "145").split(",")); liste = UDG
     if os.environ.get("KUN"): liste = [eval(q) for q in os.environ["KUN"].split(";")]
     with ProcessPoolExecutor(4) as ex: R = dict(ex.map(koer, [(d, liste, Ks, G) for d in dage]))
     navne = ("som regnet", "mellem", "hårdt"); print("KK", len(dage), "dage", dage[0], "til", dage[-1], "| udgaver", len(liste), "| gearing", G, "| sek", round(time.time() - t0), flush=True)
     M = {(v, K, i): np.array([R[d][v, K, i][0] for d in dage]) for v in liste for K in Ks for i in range(3)}
     for i in range(3): q = np.array([M[v, 145., i].mean() for v in liste]); print("KK alle udgaver, 1.000 kr,", navne[i], ": i plus %.0f%%, over 0,16 %%/dag %.0f%%, median %+.2f, bedst %+.2f" % (100 * (q > 0).mean(), 100 * (q > .16).mean(), np.median(q), q.max()))
-    for k, navn in enumerate(("x", "N", "hl", "tmax", "z", "smax")): print("KK pr.", navn, {w: " / ".join("%+.2f" % np.mean([M[v, 145., i].mean() for v in liste if v[k] == w]) for i in range(3)) for w in sorted({v[k] for v in liste})})
+    for k, navn in enumerate(("x", "N", "hl", "tmax", "z", "smax", "umax", "sider", "y")): print("KK pr.", navn, {w: " / ".join("%+.2f" % np.mean([M[v, 145., i].mean() for v in liste if v[k] == w]) for i in range(3)) for w in sorted({v[k] for v in liste})})
     top = sorted(liste, key=lambda v: -M[v, 145., 2].mean())[:12] if len(liste) > 12 else liste
     for v in top:
         for K in Ks:

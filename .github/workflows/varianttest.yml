@@ -22,4 +22,4 @@ jobs:
           path: revxdata
           key: revxP-${{ github.run_id }}
           restore-keys: revxP-
-      - run: python -W ignore -m bots.kraken_hdl
+      - run: GITTER=dybt python -W ignore -m bots.kraken_konto && GITTER=taet python -W ignore -m bots.kraken_konto
