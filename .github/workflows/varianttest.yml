@@ -20,16 +20,11 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxC-${{ github.run_id }}
-          restore-keys: revxC-
-      - uses: actions/cache/restore@v4
+          key: revx2-${{ github.run_id }}
+          restore-keys: revx2-
+      - run: python -W ignore -m bots.revx_fuld_hent && python -W ignore -m bots.revx_ret && python -W ignore -m bots.revx_tilf && NET=1 SET=ingen KUN='N5 d2.00 hl6' python -W ignore -m bots.revx_dybe2
+      - uses: actions/cache/save@v4
+        if: always()
         with:
           path: revxdata
-          key: revxE-${{ github.run_id }}
-          restore-keys: revxE-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxF-${{ github.run_id }}
-          restore-keys: revxF-
-      - run: python -W ignore -m bots.kraken_rente4
+          key: revx5-${{ github.run_id }}
