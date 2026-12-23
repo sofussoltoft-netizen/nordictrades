@@ -18,7 +18,7 @@ MAADE = ((3, 2e-4, 1., 0.), (10, 1e-3, .5, 0.), (30, 2e-3, .5, 1e-3)); FAST, MAR
 
 
 @nb.njit(cache=True)
-def konto(T, C, SD, YD, A, Z, P, Q, MK, FT, FC, FD, b, r, bid, ask, s60, uro, x, N, hl, tmax, z, smax, umax, sider, K, G, L, forbi, del_, glid, start=3600, slut=85800):
+def konto(T, C, SD, YD, A, Z, P, Q, MK, FT, FC, FD, b, r, bid, ask, s60, uro, x, N, hl, tmax, z, smax, umax, sider, y, K, G, L, forbi, del_, glid, start=3600, slut=85800):
     """returnerer (gevinst i dollar pr. mønt, antal ramt, handlet beløb, sum af gevinst i %, antal i plus)"""
     M = b.shape[0]; score = np.zeros(M); sidst = 0.; pos = np.zeros(M); ind = np.zeros(M); inds = np.zeros(M); gev = np.zeros(M); aktiv = np.zeros(M, nb.boolean); n = 0; oms = 0.; sp = 0.; pl = 0; ord_ = K * G / N; hl *= 3600.; naeste = 0; minut = start // 60
     for i in range(len(FT)):                                     # dagen før
@@ -59,6 +59,14 @@ def konto(T, C, SD, YD, A, Z, P, Q, MK, FT, FC, FD, b, r, bid, ask, s60, uro, x,
                     if sd * (o - P[k]) > 0: v += P[k] * Q[k]
                 v = min(ord_, v * del_)
                 if v >= 5: pos[m] = sd * v / o; ind[m] = o; inds[m] = t
+        if y < 1 and pos[m] * SD[e] > 0 and t - inds[m] > L:       # fast ordre ud: nogen købte (solgte) forbi vores pris
+            q = b[m, s - L - 1] * r[m, (s - L) // 60] * (1 + SD[e] * y)
+            if q > 0 and SD[e] * (YD[e] / q - 1) > forbi:
+                v = 0.
+                for k in range(A[e], Z[e]):
+                    if SD[e] * (P[k] - q) > 0: v += Q[k]
+                if v * del_ >= abs(pos[m]):
+                    v = abs(pos[m]) * ind[m]; ge = pos[m] * (q - ind[m]) - abs(pos[m]) * q * FAST - v * FAST; gev[m] += ge; n += 1; oms += v; sp += ge / v; pl += ge > 0; pos[m] = 0.
         d = sd * (1 - YD[e] / MK[e])
         if d >= x: score[m] += 1.
         e += 1
@@ -81,15 +89,15 @@ def dag_ind(dag):
     return S, (ev[:, 0], I(ev[:, 1]), ev[:, 2], ev[:, 3], I(ev[:, 4]), I(ev[:, 5]), np.concatenate(P), np.concatenate(Q), ev[:, 6], fo[:, 0], I(fo[:, 1]), fo[:, 2], b, r, bo[:, :, 2], bo[:, :, 3], s60, uro)
 
 
-UDG = [(x, N, hl, t, z, s, u, sd) for x, N, hl, t, z, (s, u), sd in itertools.product((.0075, .01, .015, .02), (5, 10, 20), (6., 24.), (15., 60., 240.), (.003, 9.), ((1.5, .4), (.7, .4), (.4, .4)), (0,))]
+UDG = [(x, N, hl, t, z, s, u, sd, y) for x, N, hl, t, z, (s, u), sd, y in itertools.product((.0075, .01, .015, .02), (5, 10, 20), (6., 24.), (15., 60., 240.), (.003, 9.), ((1.5, .4), (.7, .4), (.4, .4)), (0,), (9.,))]
 
 
 def koer(a):
     dag, liste, Ks, G = a; S, X = dag_ind(dag); ud = {}
     for v in liste:
-        x, N, hl, t, z, s, u, sd = v
+        x, N, hl, t, z, s, u, sd, y = v
         for K in Ks:
-            for i, (L, fb, dl, gl) in enumerate(MAADE): g, n, oms, sp, pl = konto(*X, x, N, hl, t, z, s, u, sd, K, G, L, fb, dl, gl); ud[v, K, i] = (100 * g.sum() / K, n, oms / K, sp, pl, {S[j]: 100 * g[j] / K for j in np.flatnonzero(g)})
+            for i, (L, fb, dl, gl) in enumerate(MAADE): g, n, oms, sp, pl = konto(*X, x, N, hl, t, z, s, u, sd, y, K, G, L, fb, dl, gl); ud[v, K, i] = (100 * g.sum() / K, n, oms / K, sp, pl, {S[j]: 100 * g[j] / K for j in np.flatnonzero(g)})
     return dag, ud
 
 
@@ -109,7 +117,7 @@ def main():
                 for q in dage:
                     for m, g in R[q][v, K, i][5].items(): mo[m] = mo.get(m, 0) + g / len(dage)
                 bed = sorted(mo.items(), key=lambda w: -w[1]); n = np.array([R[q][v, K, i][1] for q in dage]); sp = sum(R[q][v, K, i][3] for q in dage); pl = sum(R[q][v, K, i][4] for q in dage)
-                print("KK", "x%.2f%% N%d hl%d T%d z%.1f spread%.1f uro%.2f s%d" % (100 * v[0], v[1], v[2], v[3], 100 * v[4], v[5], v[6], v[7]), "%4d" % K, "%-10s" % navne[i], "%+.2f%%/dag (%d af %d i plus, værst %+.1f, median %+.2f)" % (d.mean(), (d > 0).sum(), len(d), d.min(), np.median(d)), "%.0f handler/dag, snit %+.2f%%, i plus %.0f%%" % (n.mean(), 100 * sp / max(1, n.sum()), 100 * pl / max(1, n.sum())), "| uden 3/5 bedste mønter %+.2f/%+.2f" % (d.mean() - sum(w[1] for w in bed[:3]), d.mean() - sum(w[1] for w in bed[:5])), "| bedst", " ".join("%s %+.2f" % w for w in bed[:4]), "| dårligst", " ".join("%s %+.2f" % w for w in bed[-2:]), "| dage", " ".join("%+.1f" % w for w in d), flush=True)
+                print("KK", "x%.2f%% N%d hl%d T%d z%.1f spread%.1f uro%.2f s%d y%.1f" % (100 * v[0], v[1], v[2], v[3], 100 * v[4], v[5], v[6], v[7], 100 * v[8]), "%4d" % K, "%-10s" % navne[i], "%+.2f%%/dag (%d af %d i plus, værst %+.1f, median %+.2f)" % (d.mean(), (d > 0).sum(), len(d), d.min(), np.median(d)), "%.0f handler/dag, snit %+.2f%%, i plus %.0f%%" % (n.mean(), 100 * sp / max(1, n.sum()), 100 * pl / max(1, n.sum())), "| uden 3/5 bedste mønter %+.2f/%+.2f" % (d.mean() - sum(w[1] for w in bed[:3]), d.mean() - sum(w[1] for w in bed[:5])), "| bedst", " ".join("%s %+.2f" % w for w in bed[:4]), "| dårligst", " ".join("%s %+.2f" % w for w in bed[-2:]), "| dage", " ".join("%+.1f" % w for w in d), flush=True)
     print("KK færdig", round(time.time() - t0))
 
 
