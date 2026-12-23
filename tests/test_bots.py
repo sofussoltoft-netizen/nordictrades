@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import pytest
 
-from bots import config as C, data, nasdaq, report, revolutx, revolutx_live, run, short
+from bots import config as C, data, meldinger, nasdaq, report, revolutx, revolutx_live, run, short
 from bots.engine import run_day
 from bots.strategies import ALL
 
@@ -690,3 +690,78 @@ def test_live_accounts(tmp_path, monkeypatch):
     # De vilde konti har egne filer.
     v = revolutx_live.site_data(*revolutx_live.laes(tmp_path, vild=True), vild=True)
     assert (v["gange"], v["set"], v["naaet"]) == (2, 18, 16) and [k["id"] for k in v["konti"]] == [f"{navn}-{i}" for navn in ("vild", "begge") for i in range(1, 5)] and v["konti"][0]["afkast"] == pytest.approx(.0404, abs=1e-5)
+
+
+# ---------- meldings-forsøget ----------
+
+@pytest.mark.parametrize("titel, svar", [
+    ("Binance Will Delist GLMR, GNS, HEI, MOVR on 2026-12-22", ("fjernes", ["GLMR", "GNS", "HEI", "MOVR"])),
+    ("Binance Announced the First Batch of Vote to Delist Results and Will Delist BADGER, BAL on 2025-04-16", ("fjernes", ["BADGER", "BAL"])),
+    ("Binance Will Delist UTK and Support Rebranding and Airdrop Plan on Binance Alpha", ("fjernes", ["UTK"])),
+    ("Binance Will Extend the Monitoring Tag to Include STMX & TROY, Remove the Monitoring Tag for CVX & SUN, and Remove the Seed Tag for ARKM on 2025-01-02", ("overvåges", ["STMX", "TROY"])),
+    ("Binance Will Extend the Monitoring Tag to Include ANT, D & ZEN, and Remove the Seed Tag for GMX on 2024-01-04", ("overvåges", ["ANT", "D", "ZEN"])),
+    ("Binance Will Extend the Monitoring Tag to GPS on 2025-03-07", ("overvåges", ["GPS"])),
+    ("Binance Will Remove the Monitoring Tag for ZEC and the Seed Tag for ENA on 2025-07-09", None),
+    ("Binance Margin And Loan Will Delist BTTC & POWR on 2026-08-14", None),
+    ("Binance Futures Will Delist USDⓈ-M AERGOUSDT Perpetual Contract (2026-07-24)", None),
+    ("Binance Will Delist All American-Style Daily Options", None),
+    ("Binance Will List Monad (MON) with Seed Tag Applied", None)])
+def test_melding_titel(titel, svar):
+    assert meldinger.laes_titel(titel) == svar
+
+
+MELDT = 1796698800                                  # 8. december 2026 kl. 03.00 UTC
+
+
+def test_melding_handel():
+    m = meldinger
+    bud = [(MELDT + 60 * k, 100. - k / 60, 101. - k / 60) for k in range(700)]                         # falder 1 pr. time, ca. 1 % mellem køb og salg
+    h = m.handel(MELDT, bud, [(MELDT + 3600, .5), (MELDT + 7200, .002)])                                 # renten for den time, der er begyndt før handlen, tæller ikke
+    assert h["ind"] == MELDT + 3600 and h["ud"] == MELDT + 9 * 3600 and h["salg"] == 99 and h["koeb"] == 92
+    assert h["afkast"] == pytest.approx(1 - 92 / 99 - 2 * m.GEBYR + .002, abs=1e-6)
+    # For langt mellem priserne de første ti minutter: så ventes der. Aldrig tæt nok: ingen handel.
+    bred = [(t, b - 5 if MELDT + 3600 <= t < MELDT + 4200 else b, k) for t, b, k in bud]
+    assert m.handel(MELDT, bred, [])["ind"] == MELDT + 4200
+    assert m.handel(MELDT, [(t, b - 5, k) for t, b, k in bud], []) == dict(grund="for langt mellem købs- og salgspris")
+    assert m.handel(MELDT, bud[:30], []) == dict(grund="kan ikke handles på Kraken")
+    # Ikke tæt ved lukketid: køb til den bedste pris i den halve time.
+    sen = [(t, b - 5 if t >= MELDT + 9 * 3600 else b, k) for t, b, k in bud]
+    assert m.handel(MELDT, sen, [])["koeb"] == pytest.approx(min(k for t, _, k in bud if MELDT + 9 * 3600 <= t < MELDT + 9.5 * 3600))
+
+
+def test_melding_lukkes_samme_dag():
+    midnat = MELDT - 3 * 3600
+    assert meldinger.slut(midnat + 17 * 3600) == midnat + 23 * 3600 + 50 * 60 and meldinger.slut(MELDT) == MELDT + 9 * 3600
+    assert meldinger.handel(midnat + 22 * 3600, [(midnat + 23 * 3600, 100., 100.5)], []) == dict(grund="for sent på dagen")
+
+
+def test_melding_update_og_regnskab(tmp_path, monkeypatch):
+    m, kald = meldinger, []
+    ny = [dict(tid=MELDT + 86400 * 20, titel="Binance Will Delist AAA, BBB on 2027-01-10", type="fjernes", moenter=["AAA", "BBB"])]
+    monkeypatch.setattr(m, "meldinger", lambda fra: ny)
+    monkeypatch.setattr(m, "afregn", lambda x: kald.append(x["tid"]) or [dict(moent="AAA", afkast=.1), dict(moent="BBB", grund="findes ikke på Kraken")])
+    t = ny[0]["tid"]
+    assert "handler" not in m.update(tmp_path, t + 3600)[0][0] and not kald
+    M, ok = m.update(tmp_path, m.slut(t) + 3600)
+    assert ok and kald == [t] and m.update(tmp_path, t + 86400) == (M, True) and kald == [t]              # kun én linje og kun afregnet én gang
+    monkeypatch.setattr(m, "meldinger", lambda fra: {}["data"])
+    assert m.update(tmp_path, t + 86400) == (M, False)                                                   # Binance svarer ikke: de gamle meldinger bliver stående
+    M += [dict(ny[0], titel="mærke", type="overvåges", tid=t + 86400, handler=[dict(moent="CCC", afkast=-.05)])]
+    b = {x["id"]: x for x in m.site_data(M)["bots"]}
+    assert b["melding-1"]["afkast"] == pytest.approx(1.1 * .95 - 1) and b["melding-2"]["afkast"] == pytest.approx(1.2 * .9 - 1) and b["melding-3"]["afkast"] == pytest.approx(.1)
+    assert b["melding-1"]["meldinger"] == 2 and b["melding-1"]["vaerste"] == pytest.approx(-.05) and m.site_data([])["bots"][0]["saldo"] == C.START_CAPITAL
+
+
+def test_every_trial_reaches_the_site(tmp_path, monkeypatch):
+    # Et forsøg, der fejler, mangler på siden. Her må der ikke mangle noget, selv om ingen har handlet endnu.
+    med = {}
+    for navn, sti in (("DATA", tmp_path), ("START", tmp_path / "start.json"), ("EQ", tmp_path / "saldo.csv"), ("TR", tmp_path / "handler.csv")):
+        monkeypatch.setattr(run, navn, sti)
+    monkeypatch.setattr(run, "build", lambda *a: med.update(a[-1]))
+    monkeypatch.setattr(data, "fetch_crypto", lambda *a: 1 / 0)
+    monkeypatch.setattr(data, "alpaca_headers", lambda: None)
+    for modul, svar in ((short, ()), (nasdaq, None)):
+        monkeypatch.setattr(modul, "update", lambda *a, svar=svar: svar)
+        monkeypatch.setattr(modul, "site_data", lambda *a: {})
+    monkeypatch.setattr(meldinger, "meldinger", lambda fra: [])
+    assert run.main(1.8e9) and set(med) == {"short", "nasdaq", "meldinger", "revolutx", "live", "vild", "dybe"}

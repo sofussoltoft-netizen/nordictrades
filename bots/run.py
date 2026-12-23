@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import config as C, data, nasdaq, revolutx, revolutx_live, short
+from . import config as C, data, meldinger, nasdaq, revolutx, revolutx_live, short
 from .engine import run_day
 from .report import build
 from .strategies import LIVE
@@ -124,7 +124,7 @@ def main(now=None):
             status[market] = dict(ok=False, tekst=f"Fejl: {e}")
             print("FEJL", market, repr(e), file=sys.stderr)
     extra = {}
-    for navn, f in (("short", lambda: short.site_data(*short.update(DATA, now))), ("nasdaq", lambda: nasdaq.site_data(nasdaq.update(DATA, now))),
+    for navn, f in (("short", lambda: short.site_data(*short.update(DATA, now))), ("nasdaq", lambda: nasdaq.site_data(nasdaq.update(DATA, now))), ("meldinger", lambda: meldinger.site_data(*meldinger.update(DATA, now))),
                     ("revolutx", lambda: revolutx.site_data(revolutx.laes(DATA))), ("live", lambda: revolutx_live.site_data(*revolutx_live.laes(DATA))),
                     ("vild", lambda: revolutx_live.site_data(*revolutx_live.laes(DATA, True), True)), ("dybe", lambda: revolutx_live.site_data(*revolutx_live.laes(DATA, 2), 2))):     # de fire regnes i deres egne kørsler
         try:
