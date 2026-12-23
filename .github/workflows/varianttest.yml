@@ -17,4 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: BOERS=bitvavo python -W ignore -m bots.nyhed_boers
+      - run: BOERS=kraken python -W ignore -m bots.nyhed_boers
