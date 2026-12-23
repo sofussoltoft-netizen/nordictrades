@@ -20,6 +20,11 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: revxdata
-          key: revxG-${{ github.run_id }}
-          restore-keys: revxG-
-      - run: python -W ignore -m bots.kraken_dyb
+          key: revxA-${{ github.run_id }}
+          restore-keys: revxA-
+      - uses: actions/cache/restore@v4
+        with:
+          path: revxdata
+          key: revxB-${{ github.run_id }}
+          restore-keys: revxB-
+      - run: SET=set BOERS=kraken python -W ignore -m bots.bv_regn
