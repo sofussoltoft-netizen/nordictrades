@@ -32,4 +32,4 @@ jobs:
           path: revxdata
           key: revxF-${{ github.run_id }}
           restore-keys: revxF-
-      - run: python -W ignore -m bots.kraken_rente5
+      - run: python -W ignore -m bots.kraken_rente4

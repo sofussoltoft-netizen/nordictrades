@@ -32,7 +32,7 @@ def laes():
             r = np.full(N, 0.); i = ((F[:, 0] - T0) // SK).astype(int)
             for a, v in zip(i, F[:, 1]):
                 if 0 <= a < N: r[a:a + 4] = v
-            R[s[3:-3]] = np.stack([gitter(B, 1, 1), gitter(B, 2, 1), gitter(B, 3, 1), gitter(B, 4, 1), gitter(I, 1), r])
+            R[s[3:-3]] = np.stack([gitter(B, 1, 1), gitter(B, 2, 1), gitter(B, 3, 1), gitter(B, 4, 1), gitter(I, 4), r])     # Krakens ordrebog er fra slutningen af kvarteret (målt i del 5), så indekset skal også være det
     return R
 
 
