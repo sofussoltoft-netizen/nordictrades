@@ -5,6 +5,9 @@ Reglen er låst 2026-12-23: en time efter meldingen sælges mønten kort på Kra
 Der handles kun, hvis der inden for en halv time er højst 1,5 % mellem købs- og salgspris for 1.000 dollar. Beløbet deles ligeligt mellem meldingens mønter.
 Ved Upbits meldinger lukkes handlen med det samme, hvis mønten stiger 30 %.
 Regnes på Krakens egen historik over ordrebogen, minut for minut, så resultatet ikke afhænger af, hvornår botten kører.
+
+Kontoen bred-1 følger samme regel, men handler på OKX' europæiske futures (X-Perps), når Kraken ikke kan bruges til mønten.
+OKX gemmer ikke gamle ordrebøger. Derfor måles forskellen mellem købs- og salgspris hver gang botten kører, mens en melding er åben, og kursen er OKX' egen markpris minut for minut.
 """
 import html
 import json
@@ -23,11 +26,14 @@ SIDST, MINDST = 85800, 3600                                         # alt er luk
 STOP, STOPSPREAD = .3, 4                                            # kun Upbit: lukkes, når købsprisen to minutter i træk er steget 30 % og bogen ikke er tom
 BINANCE, NOTERES = ("fjernes", "overvåges"), ("sættes på Upbit",)
 KONTI = {"melding-1": (BINANCE, 1.), "melding-2": (BINANCE, 2.), "melding-3": (("fjernes",), 1.),
-         "upbit-1": (NOTERES, 1.), "samlet-1": (BINANCE + NOTERES, 1.), "samlet-2": (BINANCE + NOTERES, 2.)}
+         "upbit-1": (NOTERES, 1.), "samlet-1": (BINANCE + NOTERES, 1.), "samlet-2": (BINANCE + NOTERES, 2.), "bred-1": (BINANCE + NOTERES, 1.)}
+MED_OKX = ("bred-1",)
 KATEGORIER = (161, 49)                                              # Binances "Delisting" og "Latest Binance News"
 MOENT = r"\b[A-Z0-9]{1,12}\b"
 KRAKEN = "https://futures.kraken.com/"
+OKX = "https://www.okx.com/api/v5/"
 UPBIT = "https://t.me/s/upbit_news"                                 # Upbits egen kanal; siden viser de seneste ca. 20 meldinger
+FEJL = (OSError, KeyError, IndexError, TypeError, ValueError)       # en børs, der ikke svarer eller svarer noget uventet
 
 
 def hent(u, laes=json.loads, **q):
@@ -154,13 +160,106 @@ def afregn(x):
     return ud
 
 
+# ---------- OKX ----------
+
+def okx_futures():
+    """{mønt: (navn, åbnet, mønter pr. kontrakt)} for OKX' europæiske evighedsfutures."""
+    return {x["instId"].split("-")[0]: (x["instId"], int(x["listTime"]) // 1000, float(x["ctVal"]) * float(x.get("ctMult") or 1))
+            for x in hent(OKX + "public/instruments", instType="FUTURES")["data"] if "XPERP" in x["instId"]}
+
+
+def spread(bog, pr_kontrakt, dollar=1000):
+    """Procent mellem købs- og salgspris for beløbet i ordrebogen. None, hvis der ikke er nok i den."""
+    pris = []
+    for side in ("bids", "asks"):
+        rest, antal = dollar, 0.
+        for p, n, *_ in bog[side]:
+            tag = min(rest, float(p) * float(n) * pr_kontrakt)
+            rest, antal = rest - tag, antal + tag / float(p)
+            if rest <= 0:
+                break
+        if rest > 0:
+            return None
+        pris.append(dollar / antal)
+    return round(100 * (1 - pris[0] / pris[1]), 3)
+
+
+def maal(M, now):
+    """Måler ordrebogen på OKX for mønterne i åbne meldinger: x["okx"] = {mønt: [[tid, spread]]}."""
+    aabne = [x for x in M if x["tid"] <= now < slut(x["tid"]) + VENT and slut(x["tid"]) >= x["tid"] + IND + MINDST]
+    F = okx_futures() if aabne else {}
+    for x in aabne:
+        for m in x["moenter"]:
+            if m in F and F[m][1] < x["tid"]:
+                x.setdefault("okx", {}).setdefault(m, []).append([int(now), spread(hent(OKX + "market/books", instId=F[m][0], sz=400)["data"][0], F[m][2])])
+
+
+def okx_kurs(navn, fra, til):
+    """OKX' markpris pr. minut: [(tid, åbning, luk)]."""
+    ud, foer = {}, til + 60
+    while foer > fra:
+        d = hent(OKX + "market/history-mark-price-candles", instId=navn, bar="1m", after=foer * 1000, limit=100)["data"]
+        if not d:
+            break
+        ud.update({int(x[0]) // 1000: (float(x[1]), float(x[4])) for x in d})
+        foer = int(d[-1][0]) // 1000
+    return [(t, *ud[t]) for t in sorted(ud) if fra <= t <= til]
+
+
+def okx_renter(navn, fra, til):
+    d = hent(OKX + "public/funding-rate-history", instId=navn, before=fra * 1000, after=(til + 1) * 1000, limit=100)["data"]
+    return [(int(x["fundingTime"]) // 1000, float(x["realizedRate"])) for x in d]
+
+
+def handel_okx(t, maalt, kurs, renter, stop=None):
+    """Som handel(), men på markprisen og det spread, der blev målt tættest på. Halvdelen af spreadet lægges til hver vej."""
+    maalt = [x for x in maalt if x[1] is not None]
+    naer = lambda u: min(maalt, key=lambda x: abs(x[0] - u))[1]
+    i_tide = [x for x in maalt if t + IND <= x[0] < t + IND + VENT]
+    if maalt and not i_tide:                                            # kørte botten ikke i den halve time, bruges den nærmeste måling
+        i_tide = [(t + IND, naer(t + IND))]
+    ind = next((x for x in i_tide if x[1] <= SPREAD), None)
+    if not ind:
+        return dict(grund="for langt mellem købs- og salgspris")
+    a = next((x for x in kurs if x[0] >= ind[0]), None)
+    z = next((x for x in kurs if x[0] >= slut(t)), None)
+    if not a or not z:
+        return dict(grund="ingen kurs")
+    salg = a[1] * (1 - ind[1] / 200)
+    ud, pris = z[0], z[1]
+    if stop:
+        halv = 1 + ind[1] / 200
+        for foer, nu in zip(kurs, kurs[1:]):
+            if foer[0] > a[0] and nu[0] < z[0] and min(foer[2], nu[2]) * halv >= salg * (1 + stop):
+                ud, pris = nu[0], nu[2]
+                break
+    rente = sum(r for u, r in renter if a[0] < u <= ud)
+    koeb = pris * (1 + naer(ud) / 200)
+    return dict(ind=a[0], ud=ud, salg=salg, koeb=koeb, rente=round(rente, 6), afkast=round(1 - koeb / salg - 2 * GEBYR + rente, 6))
+
+
+def afregn_okx(x):
+    """Regner de mønter på OKX, som Kraken ikke kunne bruges til. Kraken-kontiene ser aldrig på tallene."""
+    mangler = [h for h in x["handler"] if "grund" in h and "okx" not in h and h["moent"] in x.get("okx", {})]
+    F = okx_futures() if mangler else {}
+    for h in mangler:
+        if h["moent"] not in F:                                         # OKX har fjernet mønten imens
+            h["okx"] = dict(grund="ingen kurs")
+            continue
+        navn, t = F[h["moent"]][0], x["tid"]
+        h["okx"] = handel_okx(t, x["okx"][h["moent"]], okx_kurs(navn, t + IND, slut(t) + 300), okx_renter(navn, t + IND, slut(t) + 300), STOP if x["type"] in NOTERES else None)
+
+
+# ---------- regnskab ----------
+
 def regnskaber(M):
     """{bot: [[dag, saldo, afkast, tid]]}. Flere meldinger på samme dag handles med hele kontoen efter hinanden, for de overlapper sjældent."""
     ud = {}
     for bot, (typer, gearing) in KONTI.items():
         eq, k = C.START_CAPITAL, []
         for x in M:
-            a = [h["afkast"] for h in x.get("handler") or [] if "afkast" in h]
+            h = [h["okx"] if bot in MED_OKX and "okx" in h else h for h in x.get("handler") or []]
+            a = [y["afkast"] for y in h if "afkast" in y]
             if a and x["type"] in typer:
                 r = max(-1., gearing * sum(a) / len(a))
                 eq *= 1 + r
@@ -188,7 +287,7 @@ def update(data, now):
         fra = max([datetime.fromisoformat(START + "T00:00:00+00:00").timestamp()] + [x["tid"] - 86400 for x in M if x["type"] in typer])
         try:
             tilfoej(M, kilde(fra))
-        except (OSError, KeyError, TypeError, ValueError) as e:         # svarer børsen ikke, prøves der igen om en halv time
+        except FEJL as e:                                               # svarer børsen ikke, prøves der igen om en halv time
             print(navn, "kunne ikke hentes:", repr(e))
             tavs.append(navn)
     M.sort(key=lambda x: x["tid"])
@@ -196,6 +295,14 @@ def update(data, now):
         if "handler" not in x and now >= slut(x["tid"]) + VENT + 300:
             x["handler"] = afregn(x)
             print("melding", x["titel"], x["handler"])
+    try:
+        maal(M, now)
+        for x in M:
+            if "handler" in x:
+                afregn_okx(x)
+    except FEJL as e:
+        print("OKX kunne ikke hentes:", repr(e))
+        tavs.append("OKX")
     if json.dumps(M) != foer:
         f.write_text(json.dumps(M, ensure_ascii=False, indent=1) + "\n")
     return M, tavs

@@ -777,6 +777,7 @@ def test_melding_update_og_regnskab(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "meldinger", lambda fra: ny)
     monkeypatch.setattr(m, "noteringer", lambda fra: [])
     monkeypatch.setattr(m, "afregn", lambda x: kald.append(x["tid"]) or [dict(moent="AAA", afkast=.1), dict(moent="BBB", grund="findes ikke på Kraken")])
+    monkeypatch.setattr(m, "okx_futures", dict)
     t = ny[0]["tid"]
     assert "handler" not in m.update(tmp_path, t + 3600)[0][0] and not kald
     M, tavs = m.update(tmp_path, m.slut(t) + 3600)
@@ -791,6 +792,57 @@ def test_melding_update_og_regnskab(tmp_path, monkeypatch):
     n = {x["id"]: x for x in m.site_data(M + [dict(ny[0], titel="ny", type="sættes på Upbit", tid=t + 2 * 86400, handler=[dict(moent="DDD", afkast=.2)])])["bots"]}
     assert all(n[k] == b[k] for k in ("melding-1", "melding-2", "melding-3")) and b["upbit-1"]["meldinger"] == 0 and n["upbit-1"]["afkast"] == pytest.approx(.2)
     assert n["samlet-1"]["afkast"] == pytest.approx(1.1 * .95 * 1.2 - 1) and n["samlet-2"]["afkast"] == pytest.approx(1.2 * .9 * 1.4 - 1)
+
+
+def test_okx_spread():
+    bog = dict(bids=[["100", "5", "0", "1"], ["99", "100", "0", "1"]], asks=[["101", "1000", "0", "1"]])
+    assert meldinger.spread(bog, 1) == pytest.approx(100 * (1 - 1000 / (5 + 500 / 99) / 101), abs=1e-3)     # halvdelen til 100, resten til 99
+    assert meldinger.spread(bog, .001) is None                                                           # ikke 1.000 dollar i bogen
+
+
+def test_okx_handel():
+    m, kurs = meldinger, [(MELDT + 60 * k, 100. - k / 60, 100. - (k + 1) / 60) for k in range(600)]      # falder 1 pr. time
+    handel = lambda *maalt, renter=(), stop=None, kurs=kurs: m.handel_okx(MELDT, [[MELDT + s, x] for s, x in maalt], kurs, renter, stop)
+    h = handel((60, 9.), (4000, 1.), (9 * 3600 - 100, 2.), renter=[(MELDT + 3600, .5), (MELDT + 7200, .002)])
+    assert h["ind"] == MELDT + 4020 and h["ud"] == MELDT + 9 * 3600                                      # efter målingen og ikke før
+    assert h["salg"] == pytest.approx((100 - 67 / 60) * .995) and h["koeb"] == pytest.approx(91 * 1.01)  # halvdelen af spreadet hver vej
+    assert h["afkast"] == pytest.approx(1 - h["koeb"] / h["salg"] - 2 * m.GEBYR + .002, abs=1e-6)
+    bred = dict(grund="for langt mellem købs- og salgspris")
+    assert handel((60, 1.), (4000, 2.), (9000, 1.)) == bred and handel((4000, None)) == bred
+    assert handel((3700, 2.), (5300, 1.))["ind"] == MELDT + 5340                                         # der ventes på, at det bliver tæt
+    assert handel((60, 1.), (20000, 9.))["ind"] == MELDT + 3600                                          # ingen måling i den halve time: den nærmeste bruges
+    assert handel((4000, 1.), kurs=kurs[:300]) == dict(grund="ingen kurs")
+    op = lambda *minutter: [(t, a, 131. if k in minutter else b) for k, (t, a, b) in enumerate(kurs)]
+    assert handel((3600, 1.), stop=m.STOP, kurs=op(100, 101))["ud"] == MELDT + 101 * 60                  # to minutter i træk
+    assert handel((3600, 1.), stop=m.STOP, kurs=op(100))["ud"] == handel((3600, 1.), kurs=op(100, 101))["ud"] == MELDT + 9 * 3600
+
+
+def test_okx_bruges_kun_naar_kraken_mangler(tmp_path, monkeypatch):
+    m, t = meldinger, MELDT + 86400 * 20
+    monkeypatch.setattr(m, "meldinger", lambda fra: [dict(tid=t, titel="x", type="fjernes", moenter=["AAA", "BBB", "CCC"])])
+    monkeypatch.setattr(m, "noteringer", lambda fra: [])
+    monkeypatch.setattr(m, "okx_futures", lambda: {"AAA": ("AAA-X", t - 1, 1.), "BBB": ("BBB-X", t - 1, 1.), "CCC": ("CCC-X", t + 1, 1.)})
+    monkeypatch.setattr(m, "hent", lambda u, **q: dict(data=[dict(bids=[["99.5", "1000"]], asks=[["100.5", "1000"]])]))
+    monkeypatch.setattr(m, "okx_kurs", lambda navn, fra, til: [(s, 100. - (s - t) / 3600, 100. - (s - t) / 3600) for s in range(fra, til + 1, 60)])
+    monkeypatch.setattr(m, "okx_renter", lambda *a: [])
+    monkeypatch.setattr(m, "afregn", lambda x: [dict(moent="AAA", afkast=.1), dict(moent="BBB", grund="findes ikke på Kraken"), dict(moent="CCC", grund="findes ikke på Kraken")])
+    for s in (60, 3700, 5500):
+        m.update(tmp_path, t + s)
+    M, tavs = m.update(tmp_path, m.slut(t) + 3600)
+    assert not tavs and {k: len(v) for k, v in M[0]["okx"].items()} == {"AAA": 3, "BBB": 3}              # CCC kom først på OKX efter meldingen
+    a, b, c = M[0]["handler"]
+    assert "okx" not in a and "okx" not in c and .05 < b["okx"]["afkast"] < .08
+    k = m.regnskaber(M)
+    assert k["samlet-1"][0][2] == k["melding-1"][0][2] == .1 and k["bred-1"][0][2] == pytest.approx((.1 + b["okx"]["afkast"]) / 2, abs=1e-6)
+    # Svarer OKX ikke, mister de andre regnskaber intet, og der prøves igen næste gang.
+    (tmp_path / "meldinger.json").unlink()
+    m.update(tmp_path, t + 3700)
+    futures = m.okx_futures
+    monkeypatch.setattr(m, "okx_futures", lambda: {}["data"])
+    N, tavs = m.update(tmp_path, m.slut(t) + 3600)
+    assert tavs == ["OKX"] and m.regnskaber(N)["samlet-1"] == k["samlet-1"] and m.regnskaber(N)["bred-1"][0][2] == .1
+    monkeypatch.setattr(m, "okx_futures", futures)
+    assert "afkast" in m.update(tmp_path, m.slut(t) + 7200)[0][0]["handler"][1]["okx"]
 
 
 def test_every_trial_reaches_the_site(tmp_path, monkeypatch):
