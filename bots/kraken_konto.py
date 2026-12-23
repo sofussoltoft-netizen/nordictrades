@@ -14,7 +14,7 @@ import numpy as np
 
 from .kraken_hdl import forhold
 
-MAADE = ((3, 2e-4, 1., 0.), (10, 1e-3, .5, 0.), (30, 2e-3, .5, 1e-3)); FAST, MARKED = 2e-4, 5e-4
+MAADE = ((1, 2e-4, 1., 0.), (3, 5e-4, .5, 0.), (10, 1e-3, .5, 5e-4)) if os.environ.get("HURTIG") else ((3, 2e-4, 1., 0.), (10, 1e-3, .5, 0.), (30, 2e-3, .5, 1e-3)); FAST, MARKED = 2e-4, 5e-4
 
 
 @nb.njit(cache=True)
