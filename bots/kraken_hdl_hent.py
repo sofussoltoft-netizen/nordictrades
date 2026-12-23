@@ -32,7 +32,10 @@ def hent(u):
     return None
 
 
-def handler(m, dag, maks=80):
+MAKS = int(os.environ.get("MAKS", "12"))      # mønter med flere handler end det (12.000 om dagen) er for travle til at have skødesløse handler
+
+
+def handler(m, dag, maks=MAKS):
     """ms siden midnat, pris, antal, markpris, 1 hvis den hurtige købte ellers -1, den hurtige ordres nummer, dens type, den ventende ordres type"""
     t0 = int(time.mktime(date.fromisoformat(dag).timetuple())) * 1000; ud = []; tok = ""; helt = False
     for _ in range(maks):
@@ -71,9 +74,10 @@ def main():
         if os.path.exists(f"revxdata/handler_{dag}.pkl"): continue
         S = [m for m in sorted(pickle.load(open(f"revxdata/minut_{dag}.pkl", "rb"))) if m not in STOP]
         with ThreadPoolExecutor(8) as ex: K = dict(zip(S, ex.map(lambda m: handler(m, dag), S)))
+        S = [m for m in S if K[m][1]]
         with ProcessPoolExecutor(4) as ex: B = dict(zip(S, ex.map(sek, [(m, dag) for m in S])))
-        R = {m: (K[m][0], B[m]) for m in S if B[m] is not None and len(K[m][0])}; pickle.dump(R, open(f"revxdata/handler_{dag}.pkl", "wb"))
-        print("KH", dag, "mønter", len(R), "af", len(S), "| handler", sum(len(v[0]) for v in R.values()), "| ikke hele dagen:", [m for m in S if not K[m][1]], "| kald", tael, "| sek", round(time.time() - t0), flush=True)
+        R = {m: (K[m][0], B[m]) for m in S if B[m] is not None and len(K[m][0]) and K[m][1]}; pickle.dump(R, open(f"revxdata/handler_{dag}.pkl", "wb"))
+        print("KH", dag, "mønter", len(R), "af", len(S), "| handler", sum(len(v[0]) for v in R.values()), "| for travle:", " ".join(m for m in K if not K[m][1]), "| kald", tael, "| sek", round(time.time() - t0), flush=True)
 
 
 if __name__ == "__main__":
