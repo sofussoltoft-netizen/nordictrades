@@ -106,9 +106,11 @@ function peg(graf, tegning, bredde, find) {
     tip.style.display = "block";
     tip.style.left = Math.min(Math.max(0, x / bredde * r.width - tip.offsetWidth / 2), r.width - tip.offsetWidth) + "px";
   };
+  const skjul = () => { tip.style.display = "none"; streg.setAttribute("visibility", "hidden"); };
   graf.addEventListener("pointermove", vis);
   graf.addEventListener("pointerdown", vis);
-  graf.addEventListener("pointerleave", () => { tip.style.display = "none"; streg.setAttribute("visibility", "hidden"); });
+  graf.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") skjul(); });      // på en telefon bliver teksten stående, til man trykker et andet sted
+  document.addEventListener("pointerdown", e => { if (!graf.contains(e.target)) skjul(); });
 }
 
 function saldograf(b, start, nu) {
