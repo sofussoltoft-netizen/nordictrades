@@ -17,9 +17,9 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: BOERS=bitvavo DAGE=2026-04-07,2026-07-01,2026-08-13,2026-10-06,2026-11-14,2026-12-19 python -W ignore -m bots.bv_hent
-      - uses: actions/cache/save@v4
-        if: always()
+      - uses: actions/cache/restore@v4
         with:
-          path: revxdata
-          key: revxZ-${{ github.run_id }}
+          path: onexdata
+          key: onexdata-${{ github.run_id }}
+          restore-keys: onexdata-
+      - run: python -W ignore -m bots.onex_vip
