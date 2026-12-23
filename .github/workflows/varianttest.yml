@@ -22,4 +22,9 @@ jobs:
           path: nyheddata
           key: nyheddata-${{ github.run_id }}
           restore-keys: nyheddata-
-      - run: python -W ignore -m bots.upbit_tabel
+      - run: env KANAL=BWEnews,TreeNewsFeed,WatcherGuru python -W ignore -m bots.nyhed_typer
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: nyheddata
+          key: nyheddata-${{ github.run_id }}
