@@ -41,7 +41,7 @@ def maal(t, a, mk):
 
 
 def main():
-    t0 = time.time(); E = [(int(a), b, c) for a, b, c in (l.split() for l in open(os.path.join(os.path.dirname(__file__), "kort_liste.txt"))) if int(a) > 1704067200]; O = {x["instId"].split("-")[0]: x["instId"] for x in hent("https://www.okx.com/api/v5/public/instruments?instType=FUTURES").get("data", []) if x.get("instCategory") in ("1", None, "") and int(x.get("expTime") or 0) / 1000 - time.time() > 400 * 86400}; R = []
+    t0 = time.time(); E = [(int(a), b, c) for a, b, c in (l.split() for l in open(os.path.join(os.path.dirname(__file__), "kort_liste.txt"))) if int(os.environ.get("FRA", 1704067200)) < int(a) < int(os.environ.get("TIL", 9e9))]; O = {x["instId"].split("-")[0]: x["instId"] for x in hent("https://www.okx.com/api/v5/public/instruments?instType=FUTURES").get("data", []) if x.get("instCategory") in ("1", None, "") and int(x.get("expTime") or 0) / 1000 - time.time() > 400 * 86400}; R = []
     for t, m, ty in E:
         for boers in ("kraken", "okx"):
             fra, til = t - 3600, t - t % 86400 + 86400

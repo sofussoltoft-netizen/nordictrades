@@ -17,4 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: python -W ignore -m bots.kort_boeger
+      - run: python -W ignore -m bots.meld_andre; FRA=1 TIL=1704067200 python -W ignore -m bots.kort_kraken
