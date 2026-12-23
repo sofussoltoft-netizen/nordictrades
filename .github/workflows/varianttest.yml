@@ -22,4 +22,4 @@ jobs:
           path: nyheddata
           key: nyheddata-${{ github.run_id }}
           restore-keys: nyheddata-
-      - run: python -W ignore -m bots.kraken_eu2
+      - run: python -W ignore -m bots.haand_tider
