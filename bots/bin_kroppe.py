@@ -51,12 +51,13 @@ def main():
                     for s, r in SLAGS:
                         if re.search(r, ti, re.I): A[c] = (c, ti, t, s); break
         print("KRO", k, "fundet", len(A), "sek", round(time.time() - t0), flush=True)
-    n = 0; kun = os.environ.get("KUN"); A = {c: v for c, v in A.items() if not kun or re.search(kun, v[1])}; print("KRO henter", len(A), "tekster", flush=True)
-    if os.environ.get("PROEV"):
-        for v in list(A.values())[:3]: d = hent(D.format(v[0])); print("KRO prøve", v[1][:80], "|", str(d)[:700], "| sek", round(time.time() - t0), flush=True)
-    with ThreadPoolExecutor(int(os.environ.get("TRAADE", "6"))) as ex:
-        for t, s, ti, par, fut, f, l in ex.map(en, sorted(A.values(), key=lambda q: q[2])):
-            n += 1; print("KRP", t, s.replace(" ", "_"), "|", ti[:150], "|", " ".join("/".join(p) for p in par[:80]), "|", " ".join(fut[:120]), "|", l, flush=True)
+    n = 0; kun = os.environ.get("KUN"); A = {c: v for c, v in A.items() if not kun or re.search(kun, v[1])}
+    for c, ti, t, s in sorted(A.values(), key=lambda q: q[2]): print("KRT", t, s.replace(" ", "_"), "|", ti[:170], flush=True)
+    H = [v for v in A.values() if not re.search(r"[A-Z0-9]{2,}(USDT|USDC|BUSD)\b|\([A-Z0-9]{2,10}\)", v[1])]; print("KRO henter", len(H), "tekster af", len(A), flush=True)
+    for v in sorted(H, key=lambda q: -q[2]):                 # Binance lukker for flere end ca. 200 på kort tid, så roligt
+        if time.time() - t0 > float(os.environ.get("MAKS", "400")): break
+        t, s, ti, par, fut, f, l = en(v); n += 1; time.sleep(float(os.environ.get("PAUSE", ".6")))
+        print("KRP", t, s.replace(" ", "_"), "|", ti[:150], "|", " ".join("/".join(p) for p in par[:80]), "|", " ".join(fut[:120]), "|", l, flush=True)
     print("KRO færdig", n, "sek", round(time.time() - t0))
 
 
