@@ -729,6 +729,42 @@ def test_melding_handel():
     assert m.handel(MELDT, sen, [])["koeb"] == pytest.approx(min(k for t, _, k in bud if MELDT + 9 * 3600 <= t < MELDT + 9.5 * 3600))
 
 
+def test_melding_stop():
+    m, bud = meldinger, [(MELDT + 60 * k, 100., 101.) for k in range(700)]
+    op = lambda fra, til, koeb=131.: [(t, koeb - 1, koeb) if fra <= (t - MELDT) // 60 < til else (t, b, k) for t, b, k in bud]
+    assert m.handel(MELDT, op(100, 700), [], m.STOP)["ud"] == MELDT + 101 * 60                           # to minutter i træk
+    assert m.handel(MELDT, op(100, 101), [], m.STOP)["ud"] == MELDT + 9 * 3600                           # et enkelt minut tæller ikke
+    assert m.handel(MELDT, op(100, 700, 129.), [], m.STOP)["ud"] == MELDT + 9 * 3600                     # under 30 % imod
+    assert m.handel(MELDT, op(10, 20), [], m.STOP)["ud"] == MELDT + 9 * 3600                             # før vi er inde
+    tom = [(t, b / 2 if k > 101 else b, k) for t, b, k in op(100, 700)]
+    assert m.handel(MELDT, tom, [], m.STOP)["ud"] > MELDT + 9 * 3600 - 1                                 # en tom bog er ikke et rigtigt kursspring
+    assert m.handel(MELDT, op(100, 700), [])["ud"] == MELDT + 9 * 3600                                   # Binance-meldinger har intet stop
+
+
+def upbit_besked(nr, tekst, tid="2026-12-08T03:00:00+00:00"):
+    return f'''<div class="tgme_widget_message" data-post="upbit_news/{nr}"><div class="tgme_widget_message_text js-message_text" dir="auto">{tekst} <a href="https://upbit.com"><b>🔗 공지사항 확인하기</b></a></div>
+<a class="tgme_widget_message_date"><time datetime="{tid}" class="time">03:00</time></a></div>'''
+
+
+def test_upbit_side():
+    ny = "신규 거래지원 안내 (KRW, BTC, USDT 마켓)"
+    side = "".join([upbit_besked(1, f"[거래] 리네아(LINEA) {ny}"), upbit_besked(2, "[입출금] 폴카닷(DOT) 입출금 일시 중단 안내"), upbit_besked(3, "[거래] 사이버(CYBER) 거래 유의 종목 지정 안내"),
+                    upbit_besked(4, f"[거래] 블록스트리트(BSB) {ny} (거래지원 개시 시점 변경 안내) 업데이트 내용 확인하기"), upbit_besked(5, "[거래] 솔라나(SOL), 네오(NEO) BTC, USDT 마켓 디지털 자산 추가", "2026-12-09T09:46:14+00:00")])
+    assert meldinger.laes_upbit(side) == [dict(tid=MELDT, titel=f"[거래] 리네아(LINEA) {ny}", type="sættes på Upbit", moenter=["LINEA"]),
+                                          dict(tid=1796809574, titel="[거래] 솔라나(SOL), 네오(NEO) BTC, USDT 마켓 디지털 자산 추가", type="sættes på Upbit", moenter=["SOL", "NEO"])]
+
+
+def test_upbit_samme_moent_taeller_en_gang():
+    x = lambda titel, tid, *moenter: dict(tid=tid, titel=titel, type="sættes på Upbit", moenter=list(moenter))
+    M = []
+    meldinger.tilfoej(M, [x("a", MELDT, "AAA"), x("b", MELDT + 3600, "AAA", "BBB"), x("c", MELDT + 7200, "BBB"), x("d", MELDT + 90000, "AAA")])
+    meldinger.tilfoej(M, [x("a", MELDT, "AAA"), x("c", MELDT + 7200, "BBB")])
+    assert [(y["titel"], y["moenter"]) for y in M] == [("a", ["AAA"]), ("b", ["BBB"]), ("d", ["AAA"])]
+    fjernes = dict(tid=MELDT + 60, titel="e", type="fjernes", moenter=["AAA"])
+    meldinger.tilfoej(M, [fjernes])
+    assert M[-1] == fjernes
+
+
 def test_melding_lukkes_samme_dag():
     midnat = MELDT - 3 * 3600
     assert meldinger.slut(midnat + 17 * 3600) == midnat + 23 * 3600 + 50 * 60 and meldinger.slut(MELDT) == MELDT + 9 * 3600
@@ -739,17 +775,22 @@ def test_melding_update_og_regnskab(tmp_path, monkeypatch):
     m, kald = meldinger, []
     ny = [dict(tid=MELDT + 86400 * 20, titel="Binance Will Delist AAA, BBB on 2027-01-10", type="fjernes", moenter=["AAA", "BBB"])]
     monkeypatch.setattr(m, "meldinger", lambda fra: ny)
+    monkeypatch.setattr(m, "noteringer", lambda fra: [])
     monkeypatch.setattr(m, "afregn", lambda x: kald.append(x["tid"]) or [dict(moent="AAA", afkast=.1), dict(moent="BBB", grund="findes ikke på Kraken")])
     t = ny[0]["tid"]
     assert "handler" not in m.update(tmp_path, t + 3600)[0][0] and not kald
-    M, ok = m.update(tmp_path, m.slut(t) + 3600)
-    assert ok and kald == [t] and m.update(tmp_path, t + 86400) == (M, True) and kald == [t]              # kun én linje og kun afregnet én gang
+    M, tavs = m.update(tmp_path, m.slut(t) + 3600)
+    assert not tavs and kald == [t] and m.update(tmp_path, t + 86400) == (M, []) and kald == [t]          # kun én linje og kun afregnet én gang
     monkeypatch.setattr(m, "meldinger", lambda fra: {}["data"])
-    assert m.update(tmp_path, t + 86400) == (M, False)                                                   # Binance svarer ikke: de gamle meldinger bliver stående
+    assert m.update(tmp_path, t + 86400) == (M, ["Binance"])                                             # Binance svarer ikke: de gamle meldinger bliver stående
     M += [dict(ny[0], titel="mærke", type="overvåges", tid=t + 86400, handler=[dict(moent="CCC", afkast=-.05)])]
     b = {x["id"]: x for x in m.site_data(M)["bots"]}
     assert b["melding-1"]["afkast"] == pytest.approx(1.1 * .95 - 1) and b["melding-2"]["afkast"] == pytest.approx(1.2 * .9 - 1) and b["melding-3"]["afkast"] == pytest.approx(.1)
     assert b["melding-1"]["meldinger"] == 2 and b["melding-1"]["vaerste"] == pytest.approx(-.05) and m.site_data([])["bots"][0]["saldo"] == C.START_CAPITAL
+    # Upbits meldinger tæller kun i deres egne regnskaber.
+    n = {x["id"]: x for x in m.site_data(M + [dict(ny[0], titel="ny", type="sættes på Upbit", tid=t + 2 * 86400, handler=[dict(moent="DDD", afkast=.2)])])["bots"]}
+    assert all(n[k] == b[k] for k in ("melding-1", "melding-2", "melding-3")) and b["upbit-1"]["meldinger"] == 0 and n["upbit-1"]["afkast"] == pytest.approx(.2)
+    assert n["samlet-1"]["afkast"] == pytest.approx(1.1 * .95 * 1.2 - 1) and n["samlet-2"]["afkast"] == pytest.approx(1.2 * .9 * 1.4 - 1)
 
 
 def test_every_trial_reaches_the_site(tmp_path, monkeypatch):
@@ -764,4 +805,5 @@ def test_every_trial_reaches_the_site(tmp_path, monkeypatch):
         monkeypatch.setattr(modul, "update", lambda *a, svar=svar: svar)
         monkeypatch.setattr(modul, "site_data", lambda *a: {})
     monkeypatch.setattr(meldinger, "meldinger", lambda fra: [])
+    monkeypatch.setattr(meldinger, "noteringer", lambda fra: [])
     assert run.main(1.8e9) and set(med) == {"short", "nasdaq", "meldinger", "revolutx", "live", "vild", "dybe"}
