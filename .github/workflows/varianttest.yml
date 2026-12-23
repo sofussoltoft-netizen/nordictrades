@@ -22,4 +22,4 @@ jobs:
           path: nyheddata
           key: nyheddata-${{ github.run_id }}
           restore-keys: nyheddata-
-      - run: python -W ignore -m bots.korea_bog_vis
+      - run: python -W ignore -m bots.korea_laast
