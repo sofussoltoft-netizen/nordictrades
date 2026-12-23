@@ -22,4 +22,4 @@ jobs:
           path: nyheddata
           key: nyheddata-${{ github.run_id }}
           restore-keys: nyheddata-
-      - run: python -W ignore -m bots.upbit_okx
+      - run: python -W ignore -m bots.upbit_tabel
