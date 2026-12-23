@@ -103,6 +103,23 @@
      2.37
     ]
    ]
-  }
+  },
+  "handler": [
+   {
+    "moent": "DIA",
+    "grund": "findes ikke på Kraken"
+   },
+   {
+    "moent": "GEN",
+    "grund": "findes ikke på Kraken"
+   },
+   {
+    "moent": "DNA",
+    "grund": "findes ikke på Kraken",
+    "okx": {
+     "grund": "for langt mellem købs- og salgspris"
+    }
+   }
+  ]
  }
 ]
