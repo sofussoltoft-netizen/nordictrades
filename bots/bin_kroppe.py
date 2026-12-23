@@ -2,6 +2,7 @@
 Skriver tid, slags, overskrift og de par eller mønter, teksten nævner (offentlige oplysninger)."""
 import html
 import json
+import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -41,7 +42,7 @@ def en(q):
 
 def main():
     t0 = time.time(); A = {}
-    for k in (161, 49, 157, 48):
+    for k in [int(x) for x in os.environ.get("KAT", "161,49,157,48").split(",")]:
         s1, tot = side(k, 1); print("KRO katalog", k, "i alt", tot, flush=True)
         with ThreadPoolExecutor(4) as ex:
             for v, _ in ex.map(lambda p: side(k, p), range(1, min(tot // 50 + 2, 130))):
@@ -49,8 +50,10 @@ def main():
                     for s, r in SLAGS:
                         if re.search(r, ti, re.I): A[c] = (c, ti, t, s); break
         print("KRO", k, "fundet", len(A), "sek", round(time.time() - t0), flush=True)
-    n = 0
-    with ThreadPoolExecutor(6) as ex:
+    n = 0; kun = os.environ.get("KUN"); A = {c: v for c, v in A.items() if not kun or re.search(kun, v[1])}; print("KRO henter", len(A), "tekster", flush=True)
+    if os.environ.get("PROEV"):
+        for v in list(A.values())[:3]: d = hent(D.format(v[0])); print("KRO prøve", v[1][:80], "|", str(d)[:700], "| sek", round(time.time() - t0), flush=True)
+    with ThreadPoolExecutor(int(os.environ.get("TRAADE", "6"))) as ex:
         for t, s, ti, par, fut, f, l in ex.map(en, sorted(A.values(), key=lambda q: q[2])):
             n += 1; print("KRP", t, s.replace(" ", "_"), "|", ti[:150], "|", " ".join("/".join(p) for p in par[:80]), "|", " ".join(fut[:120]), "|", l, flush=True)
     print("KRO færdig", n, "sek", round(time.time() - t0))
