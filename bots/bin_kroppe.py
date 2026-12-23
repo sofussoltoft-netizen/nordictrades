@@ -44,8 +44,9 @@ def main():
     t0 = time.time(); A = {}
     for k in [int(x) for x in os.environ.get("KAT", "161,49,157,48").split(",")]:
         s1, tot = side(k, 1); print("KRO katalog", k, "i alt", tot, flush=True)
-        with ThreadPoolExecutor(4) as ex:
-            for v, _ in ex.map(lambda p: side(k, p), range(1, min(tot // 50 + 2, 130))):
+        with ThreadPoolExecutor(3) as ex:
+            for nr, (v, _) in enumerate(ex.map(lambda p: side(k, p), range(1, min(tot // 50 + 2, int(os.environ.get("SIDER", "130")))))):
+                if nr % 10 == 0: print("KRO side", k, nr, len(v), "sek", round(time.time() - t0), flush=True)
                 for c, ti, t in v:
                     for s, r in SLAGS:
                         if re.search(r, ti, re.I): A[c] = (c, ti, t, s); break

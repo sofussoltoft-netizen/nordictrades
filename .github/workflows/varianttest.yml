@@ -17,4 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: env KAT=161 KUN=Notice.of.Removal PROEV=1 TRAADE=3 python -W ignore -m bots.bin_kroppe
+      - run: env KAT=49 SIDER=60 TRAADE=3 timeout 420 python -W ignore -m bots.bin_kroppe
