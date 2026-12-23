@@ -17,9 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/restore@v4
-        with:
-          path: nyheddata
-          key: nyheddata-${{ github.run_id }}
-          restore-keys: nyheddata-
-      - run: bash -c 'KILDE=bithumb python -W ignore -m bots.okx_mark; KILDE=coinone python -W ignore -m bots.okx_mark'
+      - run: python -W ignore -m bots.okx_tjek
