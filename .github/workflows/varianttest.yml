@@ -1,29 +1,14 @@
-name: Varianttest aktier
+name: Prøvebane
 
+# Nye idéer prøves på grenen spor3-test, som har sin egen udgave af filen. GitHub kan kun starte den, når filen også ligger her.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-          cache: pip
-      - run: pip install -q -r requirements.txt
-      - run: python -m bots.sweep aktier
-        env:
-          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-      - run: |
-          git config user.name "nordictrades-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/varianttest_aktier.json
-          git commit -qm "Varianttest for aktier"
-          git pull -q --rebase && git push -q
+      - run: echo "Vælg grenen spor3-test."

@@ -1,301 +1,12 @@
-from datetime import date, datetime, timedelta
+import json
+from datetime import datetime
 
 import numpy as np
 import pytest
 
-from bots import config as C, data, meldinger, nasdaq, report, revolutx, revolutx_live, run, short
-from bots.engine import run_day
-from bots.strategies import ALL
+from bots import meldinger, revolutx, revolutx_live, run
 
 rng = np.random.default_rng(7)
-
-
-def walk(grid, p0, vol):
-    c = p0 * np.exp(np.cumsum(rng.standard_t(3, len(grid)) * vol))
-    o = np.r_[p0, c[:-1]] * np.exp(rng.normal(0, vol / 4, len(grid)))
-    h, l = np.maximum(o, c) * (1 + vol / 2), np.minimum(o, c) * (1 - vol / 2)
-    v = rng.lognormal(5, 1, len(grid))
-    return {int(t): (o[i], h[i], l[i], c[i], v[i]) for i, t in enumerate(grid)}
-
-
-@pytest.fixture(scope="module")
-def crypto():
-    t0 = 1790812800  # 2026-10-01 UTC
-    grid = np.arange(t0, t0 + 24 * 86400, 300)
-    return data.crypto_market({s: walk(grid, 100, 0.003) for s in C.CRYPTO}, t0, t0 + 24 * 86400)
-
-
-@pytest.fixture(scope="module")
-def stocks():
-    # Dækker skiftet fra sommertid (1. nov.) og en halv børsdag (27. nov.).
-    cal, d = [], date(2026, 10, 19)
-    while d <= date(2026, 11, 30):
-        if d.weekday() < 5 and d != date(2026, 11, 26):
-            cal.append(dict(date=str(d), open="09:30", close="13:00" if d == date(2026, 11, 27) else "16:00"))
-        d += timedelta(days=1)
-    t0 = int(datetime(2026, 10, 19, 8, tzinfo=data.NY).timestamp())
-    grid = np.arange(t0, t0 + 43 * 86400, 300)
-    return data.stock_market({s: walk(grid, 100, 0.002) for s in C.STOCKS + C.INDEX}, cal, int(grid[-1]) + 300)
-
-
-def market(request, name):
-    return request.getfixturevalue({"krypto": "crypto", "aktier": "stocks"}[name])
-
-
-def test_plan():
-    assert len({s["id"] for s in ALL}) == len(ALL)
-    assert all(len(s["variants"]) == len(s["labels"]) == 3 for s in ALL)
-    for m in ("krypto", "aktier"):
-        assert {s["kind"] for s in ALL if s["market"] == m} == {
-            "trend", "mean reversion", "breakout", "begivenhed", "relation"}
-
-
-@pytest.mark.parametrize("s", ALL, ids=lambda s: s["id"])
-def test_no_lookahead(s, request):
-    """Signalet på et tidspunkt må være det samme, når alle senere kurser er skåret væk."""
-    mk = market(request, s["market"])
-    for p in s["variants"]:
-        full = s["fn"](mk, p)
-        for T in (len(mk.ts) - 1, len(mk.ts) - 17, len(mk.ts) - 40, len(mk.ts) - 200):
-            part = s["fn"](mk.cut(T), p)
-            for k in ("bid",) if "bid" in full else ("score", "exit"):
-                np.testing.assert_allclose(np.asarray(part[k][-60:], float), np.asarray(full[k][T - 60:T], float),
-                                           rtol=1e-6, atol=1e-9, err_msg=f"{s['id']} {p} {k} {T}")
-
-
-@pytest.mark.parametrize("name", ["krypto", "aktier"])
-def test_day_rules(name, request):
-    mk = market(request, name)
-    n_trades = {}
-    for bid, s, p in [(f"{s['id']}-{p}", s, p) for s in ALL if s["market"] == name for p in s["variants"]]:
-        sig, eq = s["fn"](mk, p), C.START_CAPITAL
-        for d, a, b in run.day_slices(mk):
-            e0 = eq
-            eq, tr, op = run_day(mk, sig, a, b, eq, True)
-            assert not op
-            assert eq == pytest.approx(e0 + sum(t["netto"] for t in tr), abs=0.01)
-            assert len(tr) <= C.MAX_ENTRIES_PER_DAY
-            for t in tr:
-                assert mk.ts[a] < t["ind"] <= t["ud"] <= mk.ts[b - 1]     # aldrig over natten
-                assert t["netto"] < t["brutto"] or ("bid" in sig and t["netto"] <= t["brutto"])
-                assert t["sym"] not in C.INDEX
-            n_trades[bid] = n_trades.get(bid, 0) + len(tr)
-    silent = [b for b, n in n_trades.items() if not n]
-    print(name, "uden handler på tilfældige data:", silent)
-    assert not silent
-
-
-def one_trade(price_path, stop=None, target=None):
-    T = len(price_path)
-    x = np.repeat(np.array(price_path, float)[:, None], len(C.CRYPTO), 1)
-    t0 = 1790812800
-    mk = data.crypto_market({s: {t0 + 300 * i: (p, p, p, p, 1.0) for i, p in enumerate(price_path)} for s in C.CRYPTO},
-                            t0, t0 + 300 * T)
-    score = np.full(x.shape, np.nan); score[0, 0] = 1
-    ex = np.zeros(x.shape, bool); ex[3, 0] = True
-    return run_day(mk, dict(score=score, exit=ex, stop=stop, target=target), 0, T, 750.0, True)
-
-
-def test_costs_by_hand():
-    eq, tr, _ = one_trade([100, 100, 100, 100, 110, 110])
-    buy, sell = 100 * 1.0002, 110 * 0.9998
-    sh = 250 / buy - (250 / buy * buy * C.CRYPTO_FEE) / buy
-    want = sh * sell * (1 - C.CRYPTO_FEE) - sh * buy * (1 + C.CRYPTO_FEE)
-    assert len(tr) == 1 and tr[0]["netto"] == pytest.approx(want, abs=1e-3)
-    assert tr[0]["ind"] == 1790812800 + 300 and tr[0]["ud"] == 1790812800 + 4 * 300
-
-
-def test_stop_uses_worse_price_on_gap():
-    _, tr, _ = one_trade([100, 100, 90, 90, 90], stop=0.03)
-    assert tr[0]["aarsag"] == "stop" and tr[0]["salg"] == 90
-
-
-def test_ib_fee():
-    assert C.fee("aktier", 2, 187.5) == 0.35
-    assert C.fee("aktier", 0.1, 100) == pytest.approx(0.1)      # højst 1 % af handlen
-    assert C.fee("aktier", 1000, 10) == pytest.approx(3.5)
-
-
-@pytest.mark.parametrize("name", ["krypto", "aktier"])
-def test_replay_is_repeatable(name, request):
-    """Kørsler midt på dagen må ikke ændre dagens endelige resultat, og en dag afregnes kun én gang."""
-    mk = market(request, name)
-    d, a, b = run.day_slices(mk)[-1]
-    start = d.isoformat()
-    _, _, live = run.process(name, mk.cut((a + b) // 2), start, {})
-    assert live and not run.process(name, mk.cut((a + b) // 2), start, {})[0]
-    last = {}
-    rows, trades, _ = run.process(name, mk, start, last)
-    assert len(rows) == len(run.bots(name)) + (name == "aktier")
-    assert run.process(name, mk, start, last)[0] == []
-    # De handler, der var lukket midt på dagen, står uændret i dagens endelige liste.
-    final = {(t["bot"], t["sym"], t["ind"], t["ud"], t["netto"]) for t in trades}
-    for v in live.values():
-        assert all((t["bot"], t["sym"], t["ind"], t["ud"], t["netto"]) in final for t in v["handler"])
-
-
-def test_verdict():
-    s = ALL[0]
-    def b(r, days=45, n=20):
-        k = [[str(i), 750 * (1 + r * (i + 1) / days)] for i in range(days)]
-        return dict(afkast=r, kurve=k, handler=n, foer_gebyr=r)
-    bots = lambda *r: {f"{s['id']}-{i+1}": b(x) for i, x in enumerate(r)}
-    assert report.strategy_row(s, bots(.3, -.01, -.02), 0.0)["dom"] == "taber"          # kun 1 af 3 i plus
-    assert report.strategy_row(s, bots(.1, .1, -.02), 0.2)["dom"] == "taber"            # slår ikke kontrollen
-    assert report.strategy_row(s, bots(.1, .1, -.02), 0.0)["dom"] in ("vinder", "foran, kan være held")
-    few = {k: dict(v, kurve=v["kurve"][:10]) for k, v in bots(.1, .1, .1).items()}
-    assert report.strategy_row(s, few, 0.0)["dom"] == "for tidligt"
-
-
-def limit_day(bars, bid=100.0, stop=0.03, target=0.01):
-    """bars: (o,h,l,c). Budet ligger klar til bar nr. 2."""
-    t0 = 1790812800
-    mk = data.crypto_market({s: {t0 + 300 * i: (*b, 1.0) for i, b in enumerate(bars)} for s in C.CRYPTO},
-                            t0, t0 + 300 * len(bars))
-    q = np.full(mk.c.shape, np.nan); q[0, 0] = bid
-    return run_day(mk, dict(bid=q, stop=stop, target=target), 0, len(bars), 750.0, True)
-
-
-TOP = (101, 101, 101, 101)
-
-
-def test_limit_fill_and_target():
-    eq, tr, _ = limit_day([TOP, (101, 101, 99.9, 100.2), (100.2, 101.1, 100, 101), TOP])
-    assert len(tr) == 1 and tr[0]["koeb"] == 100 and tr[0]["salg"] == pytest.approx(101) and tr[0]["aarsag"] == "mål"
-    assert eq == pytest.approx(750 + 250 * 0.01, abs=1e-6)               # 0 % i gebyr begge veje
-
-
-@pytest.mark.parametrize("bar", [(101, 101, 100, 100.5), (99.5, 101, 99, 100)], ids=["kun rørt", "åbner under"])
-def test_limit_not_filled(bar):
-    assert limit_day([TOP, bar, TOP])[1] == []
-
-
-def test_limit_target_not_same_bar_but_stop_is():
-    _, tr, _ = limit_day([TOP, (101, 103, 99.9, 100.5), (100.5, 100.6, 100.4, 100.5)])
-    assert tr[0]["aarsag"] == "dagen slutter"                             # toppen kan ligge før købet
-    _, tr, _ = limit_day([TOP, (101, 101, 96, 100.5), TOP])
-    assert tr[0]["aarsag"] == "stop" and tr[0]["salg"] == pytest.approx(97)
-    want = 250 / 100 * 97 * (1 - C.CRYPTO_SLIP["BTC"] - C.STOP_EXTRA_SLIP) * (1 - C.CRYPTO_FEE) - 250
-    assert tr[0]["netto"] == pytest.approx(want, abs=1e-3)                # stop koster fuldt gebyr
-
-
-# ---------- short-forsøget ----------
-
-def pump(px=5.0, vol=1e5):
-    """Åbner i 5, stiger til 6,5 og falder derefter jævnt til 4."""
-    c = np.r_[np.full(66, px), np.linspace(px, 1.3 * px, 12), np.linspace(1.3 * px, .8 * px, 66)]
-    o = np.r_[px, c[:-1]]
-    return np.stack([o, np.maximum(o, c), np.minimum(o, c), c, np.full(144, vol)], 1)
-
-
-def test_short_trade_and_no_lookahead():
-    a = pump()
-    t, = short.day_trades({"AAA": (.6, 1e7)}, {"AAA": a})
-    assert t["aarsag"] == "dagen slut" and t["ud"] == 143 and t["koeb"] < t["salg"]
-    b = a.copy()
-    b[t["ind"]:, :4] = 99                      # det, der sker efter signalet, må ikke ændre signalet
-    assert short.signal(b, 143) == t["ind"] == short.signal(a, 143)
-    assert short.day_trades({"AAA": (.6, 1e7)}, {"AAA": pump(vol=100)}) == []      # for lidt handel før åbning
-
-
-def test_short_stop_and_costs():
-    a = pump()
-    k = short.signal(a, 143)
-    a[k + 5:, :4] = a[k, 0] * 2
-    t, = short.day_trades({"AAA": (.6, 1e7)}, {"AAA": a})
-    assert t["aarsag"] == "stop" and t["koeb"] == pytest.approx(a[k, 0] * 2 * 1.02)
-    g, n = short.result(t, 375, 0)
-    assert n < g < -375 * .9
-    assert short.result(t, 375, .05)[1] == pytest.approx(n - 375 * .05)
-
-
-def test_short_half_day():
-    a = pump()
-    t, = short.day_trades({"AAA": (.6, 1e7)}, {"AAA": a}, last=107)      # lukker kl. 13
-    assert t["ud"] == 107 and t["koeb"] == pytest.approx(a[107, 3])
-
-
-def test_short_accounts():
-    t = dict(dag="2026-12-23", sym="AAA", ind="1", ud="2", salg="5.0", koeb="4.0", omsaetning="1e7", aarsag="dagen slut")
-    acc = short.accounts(["2026-12-23", "2026-12-24"], [t])
-    end = [acc[b][0][-1][1] for b in short.LOANS]
-    assert end[0] > end[1] > end[2] and end[0] > C.START_CAPITAL
-    assert len(acc["short-1"][0]) == 2
-
-
-def test_short_events_known_at_open():
-    days = [f"2026-11-{d:02d}" for d in range(2, 21)]
-    b = [dict(t=d + "T05:00:00Z", o=5, h=5, l=5, c=5, v=1e5) for d in days]
-    b[-1].update(o=8, c=1)
-    ev = short.find_events({"AAA": b}, {"AAA": b}, days[-1])
-    assert ev["AAA"][0] == pytest.approx(.6)
-    assert short.find_events({"AAA": b}, {"AAA": b}, days[-2]) == {}
-
-
-# ---------- Nasdaq-forsøget ----------
-
-def qqq_days(n=100, last=None):
-    """n rolige dage; den sidste kan være en bestemt dag."""
-    out, p = [], 500.
-    for k in range(n):
-        c = p * np.exp(np.cumsum(rng.normal(0, .0006, 78)))
-        o = np.r_[p, c[:-1]]
-        out.append((str(date(2026, 1, 1) + timedelta(days=k)), np.stack([o, np.maximum(o, c), np.minimum(o, c), c, np.full(78, 1e5)], 1)))
-        p = c[-1]
-    if last is not None:
-        c = p * np.linspace(1, 1 + last, 78)
-        o = np.r_[p, c[:-1]]
-        out[-1] = (out[-1][0], np.stack([o, np.maximum(o, c), np.minimum(o, c), c, np.full(78, 1e5)], 1))
-    return out
-
-
-@pytest.mark.parametrize("move,side", [(.03, "koeb"), (-.03, "short")])
-def test_nasdaq_follows_trend(move, side):
-    D = qqq_days(last=move)
-    d = nasdaq.dagens(D, len(D) - 1)
-    assert d["brutto"] > .01 and d[side] > .4 and d["koeb" if side == "short" else "short"] == 0
-    assert 1.9 < d["handlet"] <= 2.001 and d["dybest"] <= 0
-
-
-def test_nasdaq_quiet_day_is_flat():
-    D = qqq_days(last=0.)
-    d = nasdaq.dagens(D, len(D) - 1)
-    assert d["brutto"] == d["handlet"] == 0
-
-
-def test_nasdaq_no_lookahead():
-    D = qqq_days(last=.03)
-    a, pc = D[-1][1], D[-2][1][-1, 3]
-    noise = {n: np.linspace(.001, .006, 78) for n in nasdaq.DAGE}
-    full = nasdaq.stilling(a, pc, noise)
-    b = a.copy()
-    b[40:, :4] *= .5
-    assert (nasdaq.stilling(b, pc, noise)[:40] == full[:40]).all() and full[39] > 0
-
-
-def test_nasdaq_collect_bars_and_half_day():
-    cal = [dict(date="2026-11-25", open="09:30", close="16:00"), dict(date="2026-11-27", open="09:30", close="13:00")]
-    rows = []
-    for x in cal:
-        t0 = datetime.fromisoformat(x["date"] + "T09:00").replace(tzinfo=data.NY)
-        for k in range(100):                        # også kurser før åbning og efter luk
-            if k != 20:                             # en bar uden handel
-                rows.append(dict(t=datetime.fromtimestamp(t0.timestamp() + 300 * k, tz=data.NY).isoformat(), o=k, h=k, l=k, c=k, v=1))
-    D = nasdaq.saml(rows, cal)
-    assert [d for d, _ in D] == ["2026-11-25", "2026-11-27"]
-    assert D[0][1][0, 0] == 6 and D[0][1][-1, 3] == 83 and D[0][1][14, 3] == 19 and D[0][1][14, 4] == 0
-    assert (D[1][1][41:, 3] == 47).all() and D[1][1][42:, 4].sum() == 0
-    with pytest.raises(ValueError):
-        nasdaq.saml(rows[:60], cal)
-
-
-def test_nasdaq_accounts():
-    d = dict(dag="2026-12-23", aab=500, luk=510, udsving=.01, brutto=.01, handlet=2, dybest=0, koeb=.8, short=0)
-    acc = nasdaq.regnskaber([d, dict(d, dag="2026-12-24", brutto=-.01)])
-    r = .01 - 2 * nasdaq.OMK
-    assert acc["nasdaq-1"][0][1] == pytest.approx(C.START_CAPITAL * (1 + 4 * r)) and acc["nasdaq-3"][0][2] == 12
-    assert nasdaq.gearing(dict(udsving=.002), .12) == nasdaq.LOFT
-    assert nasdaq.site_data([d])["bots"][0]["plus"] == 1 and nasdaq.site_data([])["bots"][2]["saldo"] == C.START_CAPITAL
 
 
 FRA = 108000                                        # botten starter kl. 3
@@ -480,9 +191,7 @@ def test_revolutx_accounts(tmp_path, monkeypatch):
     revolutx.main(nu, tmp_path)                     # den 25. mangler hos Binance, så der kommer ikke mere
     rows = revolutx.laes(tmp_path)
     assert spurgt == [("2026-12-23", ["AAA/USD"]), ("2026-12-24", ["AAA/USD"])] and len(rows) == 2 * len(revolutx.SALDO) == 44
-    b = revolutx.site_data(rows)["bots"]
-    assert b[0]["saldo"] == pytest.approx(145 * 1.01 ** 2, abs=1e-3) and b[9]["afkast"] == pytest.approx(.0201, abs=1e-5) and b[0]["plus"] == b[0]["dage"] == 2
-    assert revolutx.site_data([])["bots"][3]["saldo"] == 725
+    assert float(rows[-1]["saldo"]) == pytest.approx(725 * 1.01 ** 2, abs=1e-3)
 
 
 class Boers:
@@ -647,11 +356,17 @@ def test_live_deep_bids(monkeypatch):
 def test_live_deep_bid_is_picked_off(monkeypatch):
     # Falder kursen forbi buddet, før vi når at flytte det, får vi mønten for dyrt.
     k = revolutx_live.Dyb("a", 145., 0., 0., 0., False, *revolutx.BEGGE_VEJE)
-    k.byd(0, np.array([100.]), np.array([.01]), [0])
-    k.byd(1, np.array([98.5]), np.array([.01]), [0])
+    byd = lambda k, t, kurs, bedste: k.byd(t, np.array([kurs]), np.array([.01]), [0], np.array([bedste]))
+    byd(k, 0, 100., 99.)
+    byd(k, 1, 98.5, 97.)
     assert not k.ejer and k.bud[0][1][-1][1] == 96.53
-    k.byd(2, np.array([96.]), np.array([.01]), [0])
+    byd(k, 2, 96., 95.)
     assert k.ejer[0]["brugt"] == pytest.approx(29) and k.penge == pytest.approx(116) and k.ramte == 1 and 0 not in k.bud              # der er højst en femtedel af kontoen i et par
+    # Byder andre på Revolut X stadig mere end os, sælger ingen til os, og buddet flyttes bare.
+    h = revolutx_live.Dyb("b", 145., 0., 0., 0., False, *revolutx.BEGGE_VEJE)
+    byd(h, 0, 100., 99.)
+    byd(h, 1, 90., 99.)
+    assert not h.ejer and h.penge == 145 and h.bud[0][1][-1][1] == pytest.approx(88.2)
 
 
 def test_live_deep_bids_follow_the_deep_sales():
@@ -678,21 +393,25 @@ def test_live_accounts(tmp_path, monkeypatch):
         for k in konti:
             k.penge *= 1.02 if k.vild else 1.01
             k.handler.append(dict(konto=k.navn, j=0, koebt=100, koebskurs=1.23456789, beloeb=36., solgt=700, salgskurs=1.25, resultat=.01, maade="fast"))
-        return 3600., {False: 7, True: 9}, {False: 6, True: 8}
+        return 3600., {False: 7, True: 9, 2: 5}, {False: 6, True: 8, 2: 4}
     monkeypatch.setattr(revolutx_live, "koer", koer)
     for nu, i_alt in (("2026-12-22T23:59", 0), ("2026-12-23T00:01", 1), ("2026-12-23T05:30", 2), ("2027-01-07T00:01", 2)):          # før start, første gang, lige efter, efter slut
         revolutx_live.main(60, tmp_path, datetime.fromisoformat(nu + "+00:00"))
         assert len(kaldt) == i_alt
     assert kaldt == [(145., "begge-4", 725., 16), (146.45, "begge-4", 739.5, 16)]
-    d = revolutx_live.site_data(*revolutx_live.laes(tmp_path))
-    assert d["gange"] == 2 and d["timer"] == 2 and (d["set"], d["naaet"]) == (14, 12) and d["konti"][0]["afkast"] == pytest.approx(.0201, abs=1e-5) and d["konti"][7]["handler"] == 2 and len(d["handler"]) == 2
-    assert revolutx_live.site_data([], [])["konti"][2]["saldo"] == 725.
-    # De vilde konti har egne filer.
-    v = revolutx_live.site_data(*revolutx_live.laes(tmp_path, vild=True), vild=True)
-    assert (v["gange"], v["set"], v["naaet"]) == (2, 18, 16) and [k["id"] for k in v["konti"]] == [f"{navn}-{i}" for navn in ("vild", "begge") for i in range(1, 5)] and v["konti"][0]["afkast"] == pytest.approx(.0404, abs=1e-5)
+    gange, handler = revolutx_live.laes(tmp_path)
+    assert len(gange) == len(handler) == 16 and {r["konto"] for r in gange} == {*revolutx_live.KONTI} and (gange[0]["set"], gange[0]["naaet"]) == ("7", "6") and float(gange[8]["afkast"]) == pytest.approx(.01)
+    # De vilde konti har egne filer, og siden viser kun den ene af dem, i kroner.
+    d = revolutx_live.site_data("glemte", tmp_path)
+    assert d["saldo"] == pytest.approx(1000 * 1.02 ** 2, abs=1e-2) and d["handler"] == d["plus"] == 2 and [d["start"], d["til"]] == [datetime.fromisoformat(f"2026-12-23T{kl}+00:00").timestamp() for kl in ("00:01", "06:30")]
+    assert d["kurve"][1] == [700, pytest.approx(1000 + 2 * 1000 / 145 * .36 * 1.0009, abs=.01)] and d["seneste"][0]["par"] == "AAA/USD"
+    # De dybe konti kører for sig selv.
+    assert revolutx_live.site_data("dybe", tmp_path) == dict(start=None, slut=revolutx_live.SLUT, til=None, saldo=1000., handler=0, plus=0, kurve=[], seneste=[])
+    revolutx_live.main(60, tmp_path, datetime.fromisoformat("2026-12-23T22:00+00:00"), dybe=True)
+    assert kaldt[-1] == (145., "net-4", 725., 4) and revolutx_live.site_data("dybe", tmp_path)["saldo"] == pytest.approx(1020, abs=.01) and revolutx_live.site_data("glemte", tmp_path) == d
 
 
-# ---------- meldings-forsøget ----------
+# ---------- meldings-botten ----------
 
 @pytest.mark.parametrize("titel, svar", [
     ("Binance Will Delist GLMR, GNS, HEI, MOVR on 2026-12-22", ("fjernes", ["GLMR", "GNS", "HEI", "MOVR"])),
@@ -776,7 +495,7 @@ def test_melding_update_og_regnskab(tmp_path, monkeypatch):
     ny = [dict(tid=MELDT + 86400 * 20, titel="Binance Will Delist AAA, BBB on 2027-01-10", type="fjernes", moenter=["AAA", "BBB"])]
     monkeypatch.setattr(m, "meldinger", lambda fra: ny)
     monkeypatch.setattr(m, "noteringer", lambda fra: [])
-    monkeypatch.setattr(m, "afregn", lambda x: kald.append(x["tid"]) or [dict(moent="AAA", afkast=.1), dict(moent="BBB", grund="findes ikke på Kraken")])
+    monkeypatch.setattr(m, "afregn", lambda x: kald.append(x["tid"]) or [dict(moent="AAA", afkast=.1, ud=7), dict(moent="BBB", grund="findes ikke på Kraken")])
     monkeypatch.setattr(m, "okx_futures", dict)
     t = ny[0]["tid"]
     assert "handler" not in m.update(tmp_path, t + 3600)[0][0] and not kald
@@ -784,14 +503,11 @@ def test_melding_update_og_regnskab(tmp_path, monkeypatch):
     assert not tavs and kald == [t] and m.update(tmp_path, t + 86400) == (M, []) and kald == [t]          # kun én linje og kun afregnet én gang
     monkeypatch.setattr(m, "meldinger", lambda fra: {}["data"])
     assert m.update(tmp_path, t + 86400) == (M, ["Binance"])                                             # Binance svarer ikke: de gamle meldinger bliver stående
-    M += [dict(ny[0], titel="mærke", type="overvåges", tid=t + 86400, handler=[dict(moent="CCC", afkast=-.05)])]
-    b = {x["id"]: x for x in m.site_data(M)["bots"]}
-    assert b["melding-1"]["afkast"] == pytest.approx(1.1 * .95 - 1) and b["melding-2"]["afkast"] == pytest.approx(1.2 * .9 - 1) and b["melding-3"]["afkast"] == pytest.approx(.1)
-    assert b["melding-1"]["meldinger"] == 2 and b["melding-1"]["vaerste"] == pytest.approx(-.05) and m.site_data([])["bots"][0]["saldo"] == C.START_CAPITAL
-    # Upbits meldinger tæller kun i deres egne regnskaber.
-    n = {x["id"]: x for x in m.site_data(M + [dict(ny[0], titel="ny", type="sættes på Upbit", tid=t + 2 * 86400, handler=[dict(moent="DDD", afkast=.2)])])["bots"]}
-    assert all(n[k] == b[k] for k in ("melding-1", "melding-2", "melding-3")) and b["upbit-1"]["meldinger"] == 0 and n["upbit-1"]["afkast"] == pytest.approx(.2)
-    assert n["samlet-1"]["afkast"] == pytest.approx(1.1 * .95 * 1.2 - 1) and n["samlet-2"]["afkast"] == pytest.approx(1.2 * .9 * 1.4 - 1)
+    M += [dict(ny[0], titel="mærke", type="overvåges", tid=t + 86400, handler=[dict(moent="CCC", afkast=-.05, ud=8), dict(moent="DDD", afkast=-.15, ud=9)])]
+    d = m.site_data(M, ["OKX"])
+    assert d["kurve"] == [(7, 1100.), (9, 990.)] and (d["saldo"], d["handler"], d["plus"], d["tavs"]) == (990., 2, 1, ["OKX"])
+    assert [x["afkast"] for x in d["meldinger"]] == [-.1, .1] and d["meldinger"][1]["handler"][1] == dict(moent="BBB", boers="Kraken", grund="findes ikke på Kraken")
+    assert m.site_data([]) == dict(start=1797984000, tavs=[], saldo=1000., handler=0, plus=0, kurve=[], meldinger=[])
 
 
 def test_okx_spread():
@@ -825,37 +541,35 @@ def test_okx_bruges_kun_naar_kraken_mangler(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "hent", lambda u, **q: dict(data=[dict(bids=[["99.5", "1000"]], asks=[["100.5", "1000"]])]))
     monkeypatch.setattr(m, "okx_kurs", lambda navn, fra, til: [(s, 100. - (s - t) / 3600, 100. - (s - t) / 3600) for s in range(fra, til + 1, 60)])
     monkeypatch.setattr(m, "okx_renter", lambda *a: [])
-    monkeypatch.setattr(m, "afregn", lambda x: [dict(moent="AAA", afkast=.1), dict(moent="BBB", grund="findes ikke på Kraken"), dict(moent="CCC", grund="findes ikke på Kraken")])
+    monkeypatch.setattr(m, "afregn", lambda x: [dict(moent="AAA", afkast=.1, ud=t + 9 * 3600), dict(moent="BBB", grund="findes ikke på Kraken"), dict(moent="CCC", grund="findes ikke på Kraken")])
     for s in (60, 3700, 5500):
         m.update(tmp_path, t + s)
     M, tavs = m.update(tmp_path, m.slut(t) + 3600)
     assert not tavs and {k: len(v) for k, v in M[0]["okx"].items()} == {"AAA": 3, "BBB": 3}              # CCC kom først på OKX efter meldingen
     a, b, c = M[0]["handler"]
     assert "okx" not in a and "okx" not in c and .05 < b["okx"]["afkast"] < .08
-    k = m.regnskaber(M)
-    assert k["samlet-1"][0][2] == k["melding-1"][0][2] == .1 and k["bred-1"][0][2] == pytest.approx((.1 + b["okx"]["afkast"]) / 2, abs=1e-6)
-    # Svarer OKX ikke, mister de andre regnskaber intet, og der prøves igen næste gang.
+    assert m.regnskab(M)[0][2] == pytest.approx((.1 + b["okx"]["afkast"]) / 2, abs=1e-6)
+    assert [h["boers"] for h in m.site_data(M)["meldinger"][0]["handler"]] == ["Kraken", "OKX", "Kraken"]
+    # Svarer OKX ikke, regnes der kun med Kraken, og der prøves igen næste gang.
     (tmp_path / "meldinger.json").unlink()
     m.update(tmp_path, t + 3700)
     futures = m.okx_futures
     monkeypatch.setattr(m, "okx_futures", lambda: {}["data"])
     N, tavs = m.update(tmp_path, m.slut(t) + 3600)
-    assert tavs == ["OKX"] and m.regnskaber(N)["samlet-1"] == k["samlet-1"] and m.regnskaber(N)["bred-1"][0][2] == .1
+    assert tavs == ["OKX"] and m.regnskab(N)[0][2] == .1
     monkeypatch.setattr(m, "okx_futures", futures)
     assert "afkast" in m.update(tmp_path, m.slut(t) + 7200)[0][0]["handler"][1]["okx"]
 
 
-def test_every_trial_reaches_the_site(tmp_path, monkeypatch):
-    # Et forsøg, der fejler, mangler på siden. Her må der ikke mangle noget, selv om ingen har handlet endnu.
-    med = {}
-    for navn, sti in (("DATA", tmp_path), ("START", tmp_path / "start.json"), ("EQ", tmp_path / "saldo.csv"), ("TR", tmp_path / "handler.csv")):
-        monkeypatch.setattr(run, navn, sti)
-    monkeypatch.setattr(run, "build", lambda *a: med.update(a[-1]))
-    monkeypatch.setattr(data, "fetch_crypto", lambda *a: 1 / 0)
-    monkeypatch.setattr(data, "alpaca_headers", lambda: None)
-    for modul, svar in ((short, ()), (nasdaq, None)):
-        monkeypatch.setattr(modul, "update", lambda *a, svar=svar: svar)
-        monkeypatch.setattr(modul, "site_data", lambda *a: {})
+def test_side(tmp_path, monkeypatch):
+    # En bot, der fejler, mangler på siden, men de andre er der stadig.
+    for mappe in ("data", "site", "analyser"):
+        (tmp_path / mappe).mkdir()
+    (tmp_path / "analyser" / "2026-12-27.md").write_text("Første uge")
+    (tmp_path / "analyser" / "2027-01-03.md").write_text("Anden uge")
     monkeypatch.setattr(meldinger, "meldinger", lambda fra: [])
     monkeypatch.setattr(meldinger, "noteringer", lambda fra: [])
-    assert run.main(1.8e9) and set(med) == {"short", "nasdaq", "meldinger", "revolutx", "live", "vild", "dybe"}
+    side = lambda: json.loads((tmp_path / "site" / "data.json").read_text())
+    assert not run.main(1.8e9, tmp_path) and side()["opdateret"] == 1.8e9 and all(side()[navn]["saldo"] == 1000 for navn in ("melding", "glemte", "dybe")) and side()["analyse"] == dict(dato="2027-01-03", tekst="Anden uge")
+    monkeypatch.setattr(meldinger, "update", lambda *a: 1 / 0)
+    assert run.main(1.8e9, tmp_path) and "melding" not in side() and side()["glemte"]["handler"] == side()["dybe"]["handler"] == 0

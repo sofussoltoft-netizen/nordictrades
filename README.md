@@ -1,25 +1,26 @@
 # NordicTrades
 
-Ca. 90 daytrading-bots (godt 30 strategier × 3 varianter) handler på papir med faste regler. Ingen AI, ingen rigtige penge.
+Tre daytrading-botter handler på papir med faste regler. Ingen AI, ingen rigtige penge. Målet er 5 % om måneden efter gebyrer.
 
-- `bots/strategies.py`: reglerne. `bots/config.py`: gebyrer, spread og rammer.
-- `bots/engine.py`: papirhandlen. `bots/run.py`: kørslen. `bots/report.py`: ranglister og krav til en vinder.
-- `data/saldo.csv` og `data/handler.csv`: afsluttede dage. Der tilføjes kun, intet ændres bagefter.
-- `analyser/ÅÅÅÅ-MM-DD.md`: ugentlige analyser, vises på siden.
-- `site/`: hjemmesiden.
+- **Meldinger fra børser** (`bots/meldinger.py`): spiller på fald på Kraken eller OKX, en time efter at Binance fjerner en mønt, eller Upbit sætter den på. Løber til sommeren 2027.
+- **Glemte bud** (`bots/revolutx_live.py`, kontoen `begge-2`): køber salgsbud på Revolut X, som andre har glemt at flytte, og sælger igen samme dag. Dom 6. januar 2027.
+- **Dybe bud** (samme fil, kontoen `net-2`): har faste købsbud 2 % under kursen på Revolut X. Dom 6. januar 2027.
 
-Disse særskilte forsøg tæller ikke med i ranglisten. Reglerne blev låst 22. og 23. december 2026, og søgekoden ligger på grenen `spor3-test`.
+Siden viser kun de tre konti. På Revolut X kører der også andre udgaver af de samme regler ved siden af (større konto, mildere regning og tre ældre måder at købe og sælge på), så de kan sammenlignes ved dommen.
 
-- `bots/nasdaq.py`: følger store bevægelser i Nasdaq-100 samme dag, med tre grader af gearing.
-- `bots/short.py`: spiller på fald i aktier, som åbner mindst 50 % oppe.
-- `bots/revolutx.py`: to strategier på Revolut X, faste bud lidt under og over markedet og køb af andres glemte salgsbud, som findes i fire udgaver. Kører for sig selv én gang om dagen (`revolutx.yml`), fordi den henter alle handler fra dagen før. Kræver `numba` og `pandas`.
-- `bots/revolutx_live.py`: prøver glemte bud live på de rigtige bud døgnet rundt i to uger (`revolutx_live.yml`). De vilde konti ser på alle par og må også købe de mønter, der har svinget mest det seneste døgn. Hver kørsel varer godt fem timer og starter selv den næste. Imens starter den også `bots.yml` og `revolutx.yml`, fordi GitHub springer de fleste planlagte kørsler over.
-- `bots/meldinger.py`: spiller på fald på Kraken og OKX, en time efter at Binance fjerner en mønt, eller Upbit sætter den på. Løber til sommeren 2027. Når Revolut X-forsøget er slut, er det `ur.yml`, der starter `bots.yml` hver halve time.
+## Drift
 
-GitHub Actions kører `python -m bots.run` op til hvert 15. minut, men GitHub springer ofte kørsler over. Aktiedata kræver secrets `ALPACA_KEY_ID` og `ALPACA_SECRET_KEY`.
-En dag regnes altid forfra ud fra de samme kurser, så en forsinket kørsel ændrer ikke resultatet.
+- `bots/run.py` (`bots.yml`, hver halve time): følger op på meldingerne og skriver `site/data.json`. Teksterne på siden står i `site/index.html`.
+- `bots/revolutx_live.py` (`revolutx_live.yml`): handler sekund for sekund på de rigtige bud. Hver kørsel varer godt fem timer og starter selv den næste. Imens starter den også `bots.yml` og `revolutx.yml`, fordi GitHub springer de fleste planlagte kørsler over. Fra 7. januar 2027 tager `ur.yml` over.
+- `bots/revolutx.py` (`revolutx.yml`, én gang om dagen): regner de samme regler på alle handler fra dagen før, så livetallene kan holdes op mod regnestykket. Kræver `numba` og `pandas`.
+- `data/`: resultaterne. Der tilføjes kun, intet ændres bagefter. Kurser gemmes ikke.
+- `analyser/ÅÅÅÅ-MM-DD.md`: ugens analyse. Den nyeste vises på siden.
 
-Ret ikke i en strategi, der kører. Tilføj en ny med nyt id, ellers blandes gamle og nye regler.
+Ret ikke i en regel, der kører. Tilføj en ny med nyt id, ellers blandes gamle og nye tal.
 
-Test: `python -m pytest tests`. Historisk test: `python -m bots.backtest MAPPE` med Binances månedsfiler (5m klines).
-Varianttest med udvælgelse på en ældre periode og kontrol på en nyere: `python -m bots.sweep krypto GAMMEL_MAPPE NY_MAPPE` eller `python -m bots.sweep aktier`.
+Test: `python -m pytest tests`.
+
+## Fjernet 23. december 2026
+
+De ca. 90 første botter, Nasdaq-forsøget og forsøget med fald i aktier blev fjernet, fordi de tabte penge eller ikke kunne nå målet. Koden ligger i historikken (`ef1810a`), og søgekoden på grenen `spor3-test`.
+Kontiene `dybe-1` til `dybe-4` blev stoppet samme dag på grund af en regnefejl og afløst af `net-1` til `net-4`.

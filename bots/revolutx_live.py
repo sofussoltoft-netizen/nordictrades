@@ -32,8 +32,9 @@ VILKAAR = ((145., 0., 0., 0., False), (145., .8, .0009, .0005, True), (725., 0.,
 # og så langt under Binance skal salgsbuddet ligge; salg over midten; i de sidste også sekunder til salg til markedet, og så langt over Binance skal et købsbud ligge, før vi sælger til det
 KONTI = {f"live-{i}": v + regel for i, (regel, v) in enumerate(((regel, v) for regel in ((rx.GLEMT, rx.OVER), rx.HURTIG) for v in VILKAAR), 1)}
 VILDE = {f"{navn}-{i}": v + regel for navn, regel in (("vild", rx.HURTIG), ("begge", rx.BEGGE_VEJE)) for i, v in enumerate(VILKAAR, 1)}
-DYBE = {f"dybe-{i}": v + rx.BEGGE_VEJE for i, v in enumerate(VILKAAR, 1)}
+DYBE = {f"net-{i}": v + rx.BEGGE_VEJE for i, v in enumerate(VILKAAR, 1)}      # afløste dybe-1 til 4 den 23. december, se Dyb.byd
 GRUPPER = KONTI, VILDE, DYBE
+VIST = dict(glemte="begge-2", dybe="net-2")           # kontiene på hjemmesiden: 1.000 kr., hårdt regnet
 BREDEST = {False: .01, True: .02}                     # så stort må parrets normale halve spread højst være i den almindelige og den vilde udgave
 UDSVING, HANDLET = .15, 5                             # de vilde mønter: højeste kurs mod laveste det seneste døgn på Binance, og så mange køb og salg skal parret have haft på tre timer
 STORE = ("BTC", "ETH", "SOL", "XRP")                  # viser, hvad USDT er værd i dollar og euro
@@ -42,7 +43,7 @@ HUSK = 10800                                          # normalt spread og skævh
 BINANCE = "https://data-api.binance.vision/api/v3/ticker/"
 KOL = ["konto", "par", "koebt", "koebskurs", "beloeb", "solgt", "salgskurs", "resultat", "maade"]
 KOL_GANGE = ["start", "minutter", "konto", "saldo", "afkast", "handler", "set", "naaet"]
-FILER = [(f"revolutx_{navn}_gange.csv", f"revolutx_{navn}.csv") for navn in ("live", "vild", "dybe")]
+FILER = [(f"revolutx_{navn}_gange.csv", f"revolutx_{navn}.csv") for navn in ("live", "vild", "net")]
 DYBE_SALG = "revolutx_dybe_salg.json"                 # hvor der for nylig er solgt dybt, så den næste kørsel ikke begynder forfra
 
 
@@ -270,10 +271,11 @@ class Dyb(Konto):
         super().__init__(navn, saldo, andre, gebyr, dyrere, langsom, 9., *salg, **k)                 # 9: køber aldrig selv andres salgsbud
         self.koebsgebyr, self.bud, self.ramte = gebyr, {}, 0                                        # {par: [beløb, de seneste købskurser]}
 
-    def byd(self, t, M, trin, valgt):
-        """Flytter købsbuddene efter kursen. Er kursen allerede faldet under et bud, når andre altid at tage det først."""
+    def byd(self, t, M, trin, valgt, bid):
+        """Flytter købsbuddene efter kursen. Er kursen allerede faldet under et bud, når andre altid at tage det først. bid: det bedste bud på Revolut X.
+        Byder andre stadig mere end os, er der dog ingen, der sælger til os. Det overså dybe-1 til 4, så da DIA kostede 20 % mere på Revolut X end på Binance, fik de mønter alt for billigt."""
         for j, (beloeb, bud) in [*self.bud.items()]:
-            if bud[-1][1] > M[j] * (1 + rx.UDNYT):
+            if bud[-1][1] > M[j] * (1 + rx.UDNYT) and not bid[j] > bud[-1][1]:
                 self.ramt(j, t, beloeb, bud[-1][1])
         stk, foer, self.bud = self.start / rx.DYBE_BUD, self.bud, {}
         for j in valgt:
@@ -367,7 +369,7 @@ def koer(par, trin, konti, minutter, kurser, vilde=None, dybe=None):
                 dybe.nyt(t, M, maa[True] & (h > 0))
                 aabent = start + VARM < t < slut - STOP and t % 86400 < 82800
                 for k in konti:
-                    k.byd(t, dybe.M[-2 if k.langsom and len(dybe.M) > 1 else -1][1], trin, dybe.valgt if aabent else [])
+                    k.byd(t, dybe.M[-2 if k.langsom and len(dybe.M) > 1 else -1][1], trin, dybe.valgt if aabent else [], kendt)
             if n % 10 == 0:
                 til = time.time()
                 if vilde or any(k.ejer for k in konti):
@@ -433,17 +435,16 @@ def main(minutter=320., data=rx.DATA, nu=None, dybe=False):
         print("revolutx_live", ("", "vild,", "dybe,")[i], round(sek / 60), "minutter,", set_[i], *(("dybe salg,", naaet[i], "til os |") if dybe else ("glemte salgsbud,", naaet[i], "lå der stadig |")), " ".join(f"{k.navn} {100 * (k.penge / k.start - 1):+.2f}% ({len(k.handler)})" for k in K))
 
 
-def site_data(gange, handler, vild=False):
-    konti = []
-    for navn, v in GRUPPER[vild].items():
-        G, H = [r for r in gange if r["konto"] == navn], [float(r["resultat"]) for r in handler if r["konto"] == navn]
-        saldo = float(G[-1]["saldo"]) if G else v[0]
-        konti.append(dict(id=navn, start=v[0], saldo=saldo, afkast=saldo / v[0] - 1, handler=len(H), plus=sum(x > 0 for x in H), snit=float(np.mean(H)) if H else 0.))
-    foerste = konti[0]["id"]
-    G = [r for r in gange if r["konto"] == foerste]
-    return dict(start=START, slut=SLUT, konti=konti, gange=len(G), timer=sum(float(r["minutter"]) for r in G) / 60, set=sum(int(r["set"]) for r in G), naaet=sum(int(r["naaet"]) for r in G),
-                handler=[dict(par=r["par"], koebt=int(r["koebt"]), koebskurs=float(r["koebskurs"]), solgt=int(r["solgt"]), salgskurs=float(r["salgskurs"]), beloeb=float(r["beloeb"]), resultat=float(r["resultat"]))
-                         for r in sorted((r for r in handler if r["konto"] == foerste), key=lambda r: -int(r["solgt"]))[:15]])
+def site_data(navn, data=rx.DATA):
+    """Det, hjemmesiden viser: kontoen i kroner, som om den begyndte med 1.000."""
+    konto = VIST[navn]
+    i = next(i for i, g in enumerate(GRUPPER) if konto in g)
+    gange, handler = ([r for r in rows if r["konto"] == konto] for rows in laes(data, i))
+    kr = 1000 / GRUPPER[i][konto][0]
+    tider = [int(datetime.fromisoformat(r["start"].replace("Z", "+00:00")).timestamp()) for r in gange]
+    H = [dict(par=r["par"], koebt=int(r["koebt"]), solgt=int(r["solgt"]), resultat=float(r["resultat"]), kr=round(kr * float(r["resultat"]) * float(r["beloeb"]) * (1 + rx.TAKER), 2)) for r in sorted(handler, key=lambda r: int(r["solgt"]))]
+    return dict(start=min(tider, default=None), slut=SLUT, til=max((t + 60 * int(r["minutter"]) for t, r in zip(tider, gange)), default=None), saldo=round(kr * float(gange[-1]["saldo"]), 2) if gange else 1000.,
+                handler=len(H), plus=sum(h["resultat"] > 0 for h in H), kurve=[[h["solgt"], round(1000 + float(k), 2)] for h, k in zip(H, np.cumsum([h["kr"] for h in H]))], seneste=H[::-1][:12])
 
 
 if __name__ == "__main__":

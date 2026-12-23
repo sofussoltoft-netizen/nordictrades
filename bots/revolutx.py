@@ -487,16 +487,5 @@ def main(nu=None, data=DATA, hoejst=3):
         dag, hoejst = str(date.fromisoformat(dag) + timedelta(days=1)), hoejst - 1
 
 
-def site_data(rows):
-    bots = []
-    for konto, start in SALDO.items():
-        R = [r for r in rows if r["konto"] == konto]
-        a = [float(r["afkast"]) for r in R]
-        saldo = float(R[-1]["saldo"]) if R else start
-        bots.append(dict(id=konto, start=start, saldo=saldo, afkast=saldo / start - 1, dage=len(a), plus=sum(x > 0 for x in a), vaerste=min([0, *a]),
-                         handler=sum(float(r["handler"]) for r in R) / max(len(R), 1), kurve=[[r["dag"], float(r["saldo"]) / start - 1] for r in R]))
-    return dict(start=START, bots=bots)
-
-
 if __name__ == "__main__":
     sys.exit(main())

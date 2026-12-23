@@ -1,4 +1,4 @@
-"""Meldings-forsøget: nogle meldinger fra kryptobørser får en mønt til at falde i timevis.
+"""Meldings-botten: nogle meldinger fra kryptobørser får en mønt til at falde i timevis.
 
 To slags: Binance fjerner en mønt eller sætter den under overvågning, og den koreanske børs Upbit sætter en ny mønt på (den stiger først og falder ofte bagefter).
 Reglen er låst 2026-12-23: en time efter meldingen sælges mønten kort på Krakens evighedsfutures, og otte timer senere købes den tilbage, senest kl. 23.50 UTC.
@@ -6,7 +6,7 @@ Der handles kun, hvis der inden for en halv time er højst 1,5 % mellem købs- o
 Ved Upbits meldinger lukkes handlen med det samme, hvis mønten stiger 30 %.
 Regnes på Krakens egen historik over ordrebogen, minut for minut, så resultatet ikke afhænger af, hvornår botten kører.
 
-Kontoen bred-1 følger samme regel, men handler på OKX' europæiske futures (X-Perps), når Kraken ikke kan bruges til mønten.
+Kan mønten ikke handles på Kraken, bruges OKX' europæiske futures (X-Perps) efter samme regel.
 OKX gemmer ikke gamle ordrebøger. Derfor måles forskellen mellem købs- og salgspris hver gang botten kører, mens en melding er åben, og kursen er OKX' egen markpris minut for minut.
 """
 import html
@@ -18,16 +18,12 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-from . import config as C
-
 START = "2026-12-23"
 IND, HOLD, VENT, SPREAD, GEBYR = 3600, 28800, 1800, 1.5, .0005      # sekunder, % og gebyr pr. side
 SIDST, MINDST = 85800, 3600                                         # alt er lukket 23.50 UTC; er der under en time til det, handles der ikke
 STOP, STOPSPREAD = .3, 4                                            # kun Upbit: lukkes, når købsprisen to minutter i træk er steget 30 % og bogen ikke er tom
 BINANCE, NOTERES = ("fjernes", "overvåges"), ("sættes på Upbit",)
-KONTI = {"melding-1": (BINANCE, 1.), "melding-2": (BINANCE, 2.), "melding-3": (("fjernes",), 1.),
-         "upbit-1": (NOTERES, 1.), "samlet-1": (BINANCE + NOTERES, 1.), "samlet-2": (BINANCE + NOTERES, 2.), "bred-1": (BINANCE + NOTERES, 1.)}
-MED_OKX = ("bred-1",)
+START_KR = 1000.
 KATEGORIER = (161, 49)                                              # Binances "Delisting" og "Latest Binance News"
 MOENT = r"\b[A-Z0-9]{1,12}\b"
 KRAKEN = "https://futures.kraken.com/"
@@ -239,7 +235,7 @@ def handel_okx(t, maalt, kurs, renter, stop=None):
 
 
 def afregn_okx(x):
-    """Regner de mønter på OKX, som Kraken ikke kunne bruges til. Kraken-kontiene ser aldrig på tallene."""
+    """Regner de mønter på OKX, som Kraken ikke kunne bruges til."""
     mangler = [h for h in x["handler"] if "grund" in h and "okx" not in h and h["moent"] in x.get("okx", {})]
     F = okx_futures() if mangler else {}
     for h in mangler:
@@ -252,19 +248,16 @@ def afregn_okx(x):
 
 # ---------- regnskab ----------
 
-def regnskaber(M):
-    """{bot: [[dag, saldo, afkast, tid]]}. Flere meldinger på samme dag handles med hele kontoen efter hinanden, for de overlapper sjældent."""
-    ud = {}
-    for bot, (typer, gearing) in KONTI.items():
-        eq, k = C.START_CAPITAL, []
-        for x in M:
-            h = [h["okx"] if bot in MED_OKX and "okx" in h else h for h in x.get("handler") or []]
-            a = [y["afkast"] for y in h if "afkast" in y]
-            if a and x["type"] in typer:
-                r = max(-1., gearing * sum(a) / len(a))
-                eq *= 1 + r
-                k.append([datetime.fromtimestamp(x["tid"], timezone.utc).strftime("%Y-%m-%d"), round(eq, 4), round(r, 6), x["tid"]])
-        ud[bot] = k
+def regnskab(M):
+    """[(lukket, saldo, afkast, melding)] for 1.000 kr. Flere meldinger på samme dag handles med hele kontoen efter hinanden, for de overlapper sjældent."""
+    saldo, ud = START_KR, []
+    for x in M:
+        h = [h.get("okx", h) for h in x.get("handler") or []]
+        h = [y for y in h if "afkast" in y]
+        if h:
+            r = max(-1., sum(y["afkast"] for y in h) / len(h))
+            saldo *= 1 + r
+            ud.append((max(y["ud"] for y in h), round(saldo, 2), round(r, 6), x))
     return ud
 
 
@@ -309,8 +302,11 @@ def update(data, now):
 
 
 def site_data(M, tavs=()):
-    bots = []
-    for bot, k in regnskaber(M).items():
-        eq = k[-1][1] if k else C.START_CAPITAL
-        bots.append(dict(id=bot, gearing=KONTI[bot][1], saldo=eq, afkast=eq / C.START_CAPITAL - 1, meldinger=len(k), plus=sum(x[2] > 0 for x in k), vaerste=min([0, *(x[2] for x in k)]), kurve=[x[:2] for x in k]))
-    return dict(start=START, tavs=list(tavs), bots=bots, meldinger=[dict(x, slut=slut(x["tid"])) for x in M[::-1][:30]])
+    """Det, hjemmesiden viser."""
+    k = regnskab(M)
+    afkast = {id(x): r for _, _, r, x in k}
+    def moent(h):
+        o = h.get("okx", h)
+        return dict(moent=h["moent"], boers="OKX" if "okx" in h else "Kraken", **{n: o[n] for n in ("ind", "ud", "salg", "koeb", "afkast", "grund") if n in o})
+    return dict(start=int(datetime.fromisoformat(START + "T00:00:00+00:00").timestamp()), tavs=list(tavs), saldo=k[-1][1] if k else START_KR, handler=len(k), plus=sum(r > 0 for _, _, r, _ in k), kurve=[x[:2] for x in k],
+                meldinger=[dict(tid=x["tid"], type=x["type"], moenter=x["moenter"], ind=x["tid"] + IND, slut=slut(x["tid"]), faerdig="handler" in x, afkast=afkast.get(id(x)), handler=[moent(h) for h in x.get("handler", [])]) for x in M[::-1][:12]])

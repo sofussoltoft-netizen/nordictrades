@@ -2,7 +2,7 @@ name: Bots
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"   # GitHub springer de fleste over, så livebotten starter den også hver halve time; det ændrer ikke resultaterne
+    - cron: "7,22,37,52 * * * *"   # GitHub springer de fleste over, så livebotten starter den også hver halve time
   workflow_dispatch:
   push:
     branches: [main]
@@ -39,10 +39,7 @@ jobs:
         id: bots
         continue-on-error: true
         run: python -m bots.run
-        env:
-          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-      - name: Gem færdige dage
+      - name: Gem nye meldinger
         run: |
           git add data
           if ! git diff --cached --quiet; then
@@ -77,5 +74,5 @@ jobs:
       - name: Meld fejl (kun mellem 12 og 13 UTC, så der ikke kommer en mail hvert kvarter)
         if: steps.bots.outcome == 'failure'
         run: |
-          echo "Mindst ét marked fejlede, se loggen ovenfor. Manglende dage hentes ved næste kørsel."
+          echo "Mindst én af botterne fejlede, se loggen ovenfor. Der prøves igen ved næste kørsel."
           test "$(date -u +%H)" != 12
