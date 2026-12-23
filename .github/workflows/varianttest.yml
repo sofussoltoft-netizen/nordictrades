@@ -17,9 +17,9 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - run: BOERS=kraken DAGE=2026-02-05,2026-05-03,2026-07-02,2026-08-30,2026-10-09,2026-12-01 python -W ignore -m bots.bv_hent
+      - run: BOERS=kraken DAGE=2026-02-24,2026-05-08,2026-08-03,2026-09-17,2026-10-18,2026-12-11 python -W ignore -m bots.bv_hent
       - uses: actions/cache/save@v4
         if: always()
         with:
           path: revxdata
-          key: revxA-${{ github.run_id }}
+          key: revxB-${{ github.run_id }}
