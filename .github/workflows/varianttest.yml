@@ -17,24 +17,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
       # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxV-${{ github.run_id }}
-          restore-keys: revxV-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxW-${{ github.run_id }}
-          restore-keys: revxW-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxX-${{ github.run_id }}
-          restore-keys: revxX-
-      - uses: actions/cache/restore@v4
-        with:
-          path: revxdata
-          key: revxZ-${{ github.run_id }}
-          restore-keys: revxZ-
-      - run: SET=set BOERS=bitvavo python -W ignore -m bots.bv_regn
+      - run: BOERS=bitvavo python -W ignore -m bots.nyhed_boers
