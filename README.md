@@ -3,10 +3,10 @@
 Tre daytrading-botter handler på papir med faste regler. Ingen AI, ingen rigtige penge. Målet er 5 % om måneden efter gebyrer.
 
 - **Meldinger fra børser** (`bots/meldinger.py`): spiller på fald på Kraken eller OKX, en time efter at Binance fjerner en mønt eller advarer om det, eller Upbit sætter den på. Løber til sommeren 2027.
-- **Glemte bud** (`bots/revolutx_live.py`, kontoen `begge-2`): køber salgsbud på Revolut X, som andre har glemt at flytte, og sælger igen samme dag. Dom 6. januar 2027.
-- **Dybe bud** (samme fil, kontoen `net-2`): har faste købsbud 2 % under kursen på Revolut X. Dom 6. januar 2027.
+- **Glemte bud** (`bots/revolutx_live.py`, kontoen `begge-4`): køber salgsbud på Revolut X, som andre har glemt at flytte, og sælger igen samme dag. Dom 6. januar 2027.
+- **Dybe bud** (samme fil, kontoen `net-4`): har faste købsbud 2 % under kursen på Revolut X. Dom 6. januar 2027.
 
-Siden viser kun de tre konti. På Revolut X kører der også andre udgaver af de samme regler ved siden af (større konto, mildere regning og tre ældre måder at købe og sælge på), så de kan sammenlignes ved dommen.
+Siden viser kun de tre konti. På Revolut X kører der også andre udgaver af de samme regler ved siden af (mindre konto, mildere regning og tre ældre måder at købe og sælge på), så de kan sammenlignes ved dommen.
 
 ## Drift
 

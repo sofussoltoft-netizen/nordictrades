@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from . import revolutx as rx
+from .meldinger import START_KR
 
 START, SLUT = "2026-12-23", "2027-01-06"
 # startkapital i USD; andel af vores salg, andre tager; gebyr på faste bud; så meget dyrere køber vi; et billede (ca. et sekund) langsommere
@@ -34,7 +35,7 @@ KONTI = {f"live-{i}": v + regel for i, (regel, v) in enumerate(((regel, v) for r
 VILDE = {f"{navn}-{i}": v + regel for navn, regel in (("vild", rx.HURTIG), ("begge", rx.BEGGE_VEJE)) for i, v in enumerate(VILKAAR, 1)}
 DYBE = {f"net-{i}": v + rx.BEGGE_VEJE for i, v in enumerate(VILKAAR, 1)}      # afløste dybe-1 til 4 den 23. december, se Dyb.byd
 GRUPPER = KONTI, VILDE, DYBE
-VIST = dict(glemte="begge-2", dybe="net-2")           # kontiene på hjemmesiden: 1.000 kr., hårdt regnet
+VIST = dict(glemte="begge-4", dybe="net-4")           # kontiene på hjemmesiden: 5.000 kr., hårdt regnet
 BREDEST = {False: .01, True: .02}                     # så stort må parrets normale halve spread højst være i den almindelige og den vilde udgave
 UDSVING, HANDLET = .15, 5                             # de vilde mønter: højeste kurs mod laveste det seneste døgn på Binance, og så mange køb og salg skal parret have haft på tre timer
 STORE = ("BTC", "ETH", "SOL", "XRP")                  # viser, hvad USDT er værd i dollar og euro
@@ -436,20 +437,20 @@ def main(minutter=320., data=rx.DATA, nu=None, dybe=False):
 
 
 def site_data(navn, data=rx.DATA):
-    """Det, hjemmesiden viser: kontoen i kroner, som om den begyndte med 1.000."""
+    """Det, hjemmesiden viser: kontoen i kroner, som om den begyndte med 5.000."""
     konto = VIST[navn]
     i = next(i for i, g in enumerate(GRUPPER) if konto in g)
     gange, handler = ([r for r in rows if r["konto"] == konto] for rows in laes(data, i))
-    kr = 1000 / GRUPPER[i][konto][0]
+    kr = START_KR / GRUPPER[i][konto][0]
     tider = [int(datetime.fromisoformat(r["start"].replace("Z", "+00:00")).timestamp()) for r in gange]
     H = [dict(par=r["par"], koebt=int(r["koebt"]), solgt=int(r["solgt"]), resultat=float(r["resultat"]), kr=round(kr * float(r["resultat"]) * float(r["beloeb"]) * (1 + rx.TAKER), 2)) for r in sorted(handler, key=lambda r: int(r["solgt"]))]
-    saldo, moenter = round(kr * float(gange[-1]["saldo"]), 2) if gange else 1000., defaultdict(float)
+    saldo, moenter = round(kr * float(gange[-1]["saldo"]), 2) if gange else START_KR, defaultdict(float)
     for h in H:
         moenter[h["par"].split("/")[0]] += h["kr"]
     bedst = max(moenter, key=moenter.get, default=None)
     return dict(start=min(tider, default=None), slut=SLUT, til=max((t + 60 * int(r["minutter"]) for t, r in zip(tider, gange)), default=None), saldo=saldo,
-                uden=[bedst, round(saldo - moenter[bedst], 2)] if saldo > 1000 and bedst else None,             # hviler gevinsten på én mønt?
-                handler=len(H), plus=sum(h["resultat"] > 0 for h in H), kurve=[[h["solgt"], round(1000 + float(k), 2)] for h, k in zip(H, np.cumsum([h["kr"] for h in H]))], seneste=H[::-1][:12])
+                uden=[bedst, round(saldo - moenter[bedst], 2)] if saldo > START_KR and bedst else None,             # hviler gevinsten på én mønt?
+                handler=len(H), plus=sum(h["resultat"] > 0 for h in H), kurve=[[h["solgt"], round(START_KR + float(k), 2)] for h, k in zip(H, np.cumsum([h["kr"] for h in H]))], seneste=H[::-1][:12])
 
 
 if __name__ == "__main__":
