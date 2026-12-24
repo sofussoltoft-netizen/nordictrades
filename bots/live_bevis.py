@@ -38,7 +38,7 @@ def hent(R):
 
 
 def main():
-    R = [r for f in ("live_idag.csv", "vild_idag.csv", "dybe_idag.csv") for r in csv.DictReader(open(os.path.join(H, f))) if int(r["koebt"]) >= D0]
+    R = [r for f in ("vild_idag.csv", "dybe_idag.csv") for r in csv.DictReader(open(os.path.join(H, f))) if int(r["koebt"]) >= D0 and r["konto"].split("-")[0] in ("begge", "net")]
     T = hent(R); P = sorted(T)
     print("DB par", len(P), "handler", sum(map(len, T.values())), flush=True)
     G = defaultdict(list)
@@ -57,16 +57,16 @@ def main():
         streng = 0. if not bevist else res if solgt else (efter[0, 1] * (1 - .0009) / (k0 * (1 + koebsg)) - 1 if len(efter) else res - .01)
         G[a].append((p, res, b, bevist, solgt, streng, maengde >= .5 * b, r["maade"], u))
     ALT = dict(G)
-    for vindue, x0, x1 in (("23. dec. hele døgnet", D0, D0 + 86400), ("23. dec. 16.13 til 24. dec. morgen", 1798042380, 9e12), ("kun 24. dec.", D0 + 86400, 9e12)):
+    for vindue, x0, x1 in (("23. dec. hele døgnet", D0, D0 + 86400), ("alt siden 23. dec.", 0, 9e12), ("kun 24. dec.", D0 + 86400, 9e12)):
         G = {a: [x for x in v if x0 <= x[8] < x1] for a, v in ALT.items()}; print("DB =====", vindue, flush=True)
         for navn, med in (("alle mønter", lambda p: True), ("uden " + "+".join(UDEN), lambda p: p.split("/")[0] not in UDEN)):
             for a, v in sorted(G.items()):
                 v = [x for x in v if med(x[0])]
-                if not v or a.split("-")[1] not in ("1", "2", "5", "6"): continue
+                if not v or a.split("-")[0] not in ("begge", "net"): continue
                 res, b, bev, sol, st, nok = (np.array([x[i] for x in v], float) for i in (1, 2, 3, 4, 5, 6)); S = START(a)
                 print("DB %-11s %-7s n %3d, i plus %3d, bogført %+6.2f%% | kun beviste køb %+6.2f%% | streng %+6.2f%% | køb bevist %3d%% (halvt så stort %3d%%), salg bevist %3d%% | snit bevist %+.2f%%, ikke bevist %+.2f%%" % (
                     navn, a, len(v), (res > 0).sum(), 100 * (res * b).sum() / S, 100 * (res * b * bev).sum() / S, 100 * (st * b).sum() / S, 100 * bev.mean(), 100 * nok.mean(), 100 * sol.mean(), 100 * (res[bev > 0].mean() if bev.any() else np.nan), 100 * (res[bev == 0].mean() if (bev == 0).any() else np.nan)), flush=True)
-        for a in ("begge-2", "vild-2", "live-2", "live-6", "net-1", "net-2"):
+        for a in ("begge-3", "begge-4", "net-3", "net-4"):
             D = defaultdict(list)
             for x in G.get(a, []): D[x[0]].append(x)
             L = sorted(D.items(), key=lambda kv: -sum(x[1] * x[2] for x in kv[1]))

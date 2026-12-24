@@ -10,16 +10,12 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        dag: ['2026-07-01', '2026-07-08', '2026-07-22', '2026-07-30', '2026-08-13', '2026-08-22', '2026-08-29', '2026-09-09', '2026-09-16', '2026-09-17', '2026-09-19', '2026-10-09', '2026-11-04', '2026-11-10', '2026-11-21', '2026-12-02', '2026-12-23']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install -q numpy numba pandas
-      # Kurserne gemmes ikke. Kun samlede tal i udskriften.
-      - run: python -W ignore -m bots.grundig ${{ matrix.dag }}
+      - run: |
+          for f in vild:vild net:dybe; do curl -fsS "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/data/revolutx_${f%:*}.csv" -o "bots/${f#*:}_idag.csv"; done
+      - run: python -W ignore -m bots.live_bevis
