@@ -15,10 +15,21 @@ AFR = lambda v: min(.00015, .125 * v) if v > 0 else 0.
 DAG = lambda x: datetime.fromtimestamp(x / 1000, timezone.utc)
 
 
+def afregning(val):
+    from .ny_hent import kald
+    P, o = {}, 0
+    while o < 2500:
+        r = (kald(f"https://www.deribit.com/api/v2/public/get_delivery_prices?index_name={val.lower()}_usd&count=100&offset={o}") or {}).get("result", {}).get("data", [])
+        if not r: break
+        P |= {x["date"]: x["delivery_price"] for x in r}; o += len(r)
+    print(val, "afregninger", len(P), min(P))
+    return P
+
+
 def dage(val):
-    X, P = [], {}
+    X, P = [], afregning(val)
     for f in sorted(glob.glob(f"nydata/**/deribit{val}*.pkl", recursive=True)):
-        a, p = pickle.load(open(f, "rb")); X.append(a); P |= p
+        X.append(pickle.load(open(f, "rb"))[0])
     X = np.concatenate([a for a in X if len(a)])
     t = X[:, 0]; time_ = (t // 3.6e6 % 24).astype(int)
     G = defaultdict(list)
@@ -71,7 +82,7 @@ def main():
                                 R[navn, d, "vinger"][ex] = (net, max(a[2] for a in vv) - pr + sum(a[0] for a in vv))
             for k in sorted(R, key=str):
                 ud = []
-                for a, b in ((2021, 2022), (2023, 2024), (2025, 2025)) + (((2026, 2026),) if os.environ.get("LAAST") else ()):
+                for a, b in ((2024, 2025),) + (((2026, 2026),) if os.environ.get("LAAST") else ()):
                     x = np.array([v for e, v in R[k].items() if a <= DAG(e).year <= b])
                     if len(x) > 25:
                         y = x[:, 0] * 1e4; ud.append(f"{a}-{b % 100}: n {len(y)} {y.mean():+.1f} bp t {y.mean() / y.std() * len(y) ** .5:+.1f} plus {(y > 0).mean():.0%} værst {y.min():.0f} præmie/risiko {x[:, 1].mean() * 1e4:.0f}")
