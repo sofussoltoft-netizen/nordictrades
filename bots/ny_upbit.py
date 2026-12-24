@@ -32,6 +32,13 @@ def main():
     dp = np.full_like(U, np.nan); dp[:, 1:] = prem[:, 1:] - prem[:, :-1]
     vm = np.full_like(U, np.nan); cv = np.nancumsum(V, 1); vm[:, 169:] = V[:, 169:] / ((cv[:, 168:-1] - cv[:, :-169]) / 168)
     KRAV = {"præmie": (prem, (.005, .01, .02, .03, .05)), "præmie op 1t": (dp, (.005, .01, .02, .03)), "steget 1t": (r1, (.03, .05, .1, .15)), "steget 3t": (r3, (.05, .1, .2)), "handel x snit": (vm, (5, 10, 20, 50))}
+    if os.environ.get("ARG") == "liste":                                                 # kun dag, mønt og afrundede kendetegn, ingen kurser
+        for i in range(24, N):
+            if i % 24 not in (0, 1) or (aar[i] > 2025 and not LAAST): continue
+            for j in np.flatnonzero((vm[:, i] > 5) | (r3[:, i] > .04) | (r1[:, i] > .03)):
+                f = lambda x: "nan" if not np.isfinite(x) else f"{x:.3f}"
+                print("KL", i // 24, i % 24, J[j], f"{vm[j, i]:.1f}", f(r1[j, i]), f(r3[j, i]), f(prem[j, i]), f(dp[j, i]), int(np.nan_to_num((vm[:, i] > vm[j, i]).sum())))
+        return
     ud = []
     enk = [(k, g) for k, (_, G) in KRAV.items() for g in G]
     saet = [(a,) for a in enk] + [(a, b) for a, b in itertools.combinations(enk, 2) if a[0] != b[0]]
