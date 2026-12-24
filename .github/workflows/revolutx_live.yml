@@ -1,7 +1,7 @@
 name: Revolut X live
 
 # Prøver glemte bud og dybe bud live på de rigtige bud døgnet rundt, på hver sin maskine. Hver kørsel varer godt fem timer og starter selv den næste, fordi GitHub springer de fleste planlagte kørsler over.
-# Imens starter den også hjemmesiden og det daglige regnestykke. Kræver ingen nøgler. Vil du stoppe den, så slå denne workflow fra på GitHub.
+# Imens starter den også hjemmesiden og det daglige regnestykke. Kræver ingen nøgler. Den kører uden slutdato. Vil du stoppe den, så slå denne workflow fra på GitHub.
 on:
   schedule:
     - cron: "50 */4 * * *"     # sætter den i gang igen, hvis den er gået i stå
@@ -20,7 +20,6 @@ permissions:
 
 env:
   GH_TOKEN: ${{ github.token }}
-  SIDSTE_DAG: "2027-01-06"
 
 jobs:
   run:
@@ -68,7 +67,6 @@ jobs:
       - name: Start den næste
         if: ${{ !cancelled() && matrix.udgave == '' }}
         run: |
-          [[ "$(date -u +%F)" > "$SIDSTE_DAG" ]] && exit 0
           [ $(($(date +%s) - BEGYNDT)) -gt 3000 ] || sleep 900                     # gik noget galt med det samme, så vent lidt
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/revolutx_live.yml/dispatches" -f ref=main
       - name: Meld fejl (højst et par gange om dagen, så der ikke kommer en mail hver gang)

@@ -395,7 +395,7 @@ def test_live_accounts(tmp_path, monkeypatch):
             k.handler.append(dict(konto=k.navn, j=0, koebt=100, koebskurs=1.23456789, beloeb=36., solgt=700, salgskurs=1.25, resultat=.01, maade="fast"))
         return 3600., {False: 7, True: 9, 2: 5}, {False: 6, True: 8, 2: 4}
     monkeypatch.setattr(revolutx_live, "koer", koer)
-    for nu, i_alt in (("2026-12-22T23:59", 0), ("2026-12-23T00:01", 1), ("2026-12-23T05:30", 2), ("2027-01-07T00:01", 2)):          # før start, første gang, lige efter, efter slut
+    for nu, i_alt in (("2026-12-22T23:59", 0), ("2026-12-23T00:01", 1), ("2026-12-23T05:30", 2)):          # før start, første gang, lige efter
         revolutx_live.main(60, tmp_path, datetime.fromisoformat(nu + "+00:00"))
         assert len(kaldt) == i_alt
     assert kaldt == [(145., "begge-4", 725., 16), (146.45, "begge-4", 739.5, 16)]
@@ -407,9 +407,12 @@ def test_live_accounts(tmp_path, monkeypatch):
     assert d["kurve"][1] == [700, pytest.approx(5000 + 2 * 5000 / 725 * .36 * 1.0009, abs=.01)] and d["seneste"][0]["par"] == "AAA/USD"
     assert d["uden"] == ["AAA", pytest.approx(d["saldo"] - 2 * 5000 / 725 * .36 * 1.0009, abs=.01)]
     # De dybe konti kører for sig selv.
-    assert revolutx_live.site_data("dybe", tmp_path) == dict(start=None, slut=revolutx_live.SLUT, til=None, saldo=5000., uden=None, handler=0, plus=0, kurve=[], seneste=[])
+    assert revolutx_live.site_data("dybe", tmp_path) == dict(start=None, til=None, saldo=5000., uden=None, handler=0, plus=0, kurve=[], seneste=[])
     revolutx_live.main(60, tmp_path, datetime.fromisoformat("2026-12-23T22:00+00:00"), dybe=True)
     assert kaldt[-1] == (145., "net-4", 725., 4) and revolutx_live.site_data("dybe", tmp_path)["saldo"] == pytest.approx(5100, abs=.01) and revolutx_live.site_data("glemte", tmp_path) == d
+    # Ingen slutdato: de kører videre, til de bliver slået fra.
+    revolutx_live.main(60, tmp_path, datetime.fromisoformat("2027-08-01T00:01+00:00"))
+    assert len(kaldt) == 4
 
 
 # ---------- meldings-botten ----------
