@@ -1,5 +1,6 @@
-name: Varianttest aktier
+name: Prøvebane
 
+# Nye idéer prøves på grenen spor3-test, som har sin egen udgave af filen. GitHub kan kun starte den, når filen også ligger her.
 on:
   workflow_dispatch:
 
@@ -9,13 +10,5 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - run: pip install -q numpy numba pandas
-      - run: |
-          for f in vild:vild net:dybe; do curl -fsS "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/data/revolutx_${f%:*}.csv" -o "bots/${f#*:}_idag.csv"; done
-      - run: python -W ignore -m bots.live_bevis
+      - run: echo "Vælg grenen spor3-test."

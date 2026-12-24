@@ -1,0 +1,78 @@
+name: Revolut X live
+
+# Prøver glemte bud og dybe bud live på de rigtige bud døgnet rundt, på hver sin maskine. Hver kørsel varer godt fem timer og starter selv den næste, fordi GitHub springer de fleste planlagte kørsler over.
+# Imens starter den også hjemmesiden og det daglige regnestykke. Kræver ingen nøgler. Vil du stoppe den, så slå denne workflow fra på GitHub.
+on:
+  schedule:
+    - cron: "50 */4 * * *"     # sætter den i gang igen, hvis den er gået i stå
+  workflow_dispatch:
+    inputs:
+      minutter:
+        description: Hvor længe
+        default: "320"
+
+concurrency:
+  group: revolutx-live
+
+permissions:
+  actions: write
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  SIDSTE_DAG: "2027-01-06"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        udgave: ["", dybe]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -q -r requirements.txt
+      - name: Uret, der starter de andre kørsler
+        if: matrix.udgave == ''
+        run: |
+          echo "BEGYNDT=$(date +%s)" >> "$GITHUB_ENV"
+          start() { gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$1/dispatches" -f ref=main; }
+          (while sleep 1800; do
+            start bots.yml
+            case $(date -u +%H) in 08|10|12|14|18) start revolutx.yml ;; esac      # gør intet, hvis dagen allerede er regnet
+          done) > /dev/null 2>&1 &
+      - name: Livebotten
+        id: bot
+        continue-on-error: true
+        run: python -m bots.revolutx_live "$MINUTTER" ${{ matrix.udgave }}
+        env:
+          MINUTTER: ${{ inputs.minutter || '320' }}
+          GH_TOKEN: ""
+      - name: Gem handlerne
+        if: always()
+        run: |
+          git add data
+          if ! git diff --cached --quiet; then
+            git config user.name "nordictrades-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qm "Revolut X live $(date -u +%F)"
+            for i in 1 2 3 4 5; do git pull -q --rebase && git push -q && break; sleep $((RANDOM % 20 + 5)); done
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/bots.yml/dispatches" -f ref=main     # opdater hjemmesiden
+          fi
+      - name: Start den næste
+        if: ${{ !cancelled() && matrix.udgave == '' }}
+        run: |
+          [[ "$(date -u +%F)" > "$SIDSTE_DAG" ]] && exit 0
+          [ $(($(date +%s) - BEGYNDT)) -gt 3000 ] || sleep 900                     # gik noget galt med det samme, så vent lidt
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/revolutx_live.yml/dispatches" -f ref=main
+      - name: Meld fejl (højst et par gange om dagen, så der ikke kommer en mail hver gang)
+        if: steps.bot.outcome == 'failure'
+        run: |
+          echo "Livebotten stoppede med en fejl, se loggen ovenfor. Den næste kørsel er sat i gang."
+          case $(date -u +%H) in 06|12|18) exit 1 ;; esac

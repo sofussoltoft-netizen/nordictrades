@@ -2,7 +2,7 @@ name: Bots
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"   # GitHub kan være forsinket; det ændrer ikke resultaterne
+    - cron: "7,22,37,52 * * * *"   # GitHub springer de fleste over, så livebotten starter den også hver halve time
   workflow_dispatch:
   push:
     branches: [main]
@@ -11,6 +11,7 @@ concurrency:
   group: bots
 
 permissions:
+  actions: write
   contents: write
   pages: write
   id-token: write
@@ -38,10 +39,7 @@ jobs:
         id: bots
         continue-on-error: true
         run: python -m bots.run
-        env:
-          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-      - name: Gem færdige dage
+      - name: Gem nye meldinger
         run: |
           git add data
           if ! git diff --cached --quiet; then
@@ -62,8 +60,19 @@ jobs:
       - uses: actions/deploy-pages@v5
         if: steps.site.outputs.on == 'true'
         id: pages
+      - name: Sæt livebotten i gang igen, hvis den er gået i stå. Efter Revolut X-forsøget tager uret over
+        if: always()
+        continue-on-error: true
+        run: |
+          dag=$(date -u +%F)
+          [[ "$dag" < "2027-07-02" ]] || exit 0
+          [[ "$dag" < "2027-01-07" ]] && kaede=revolutx_live.yml || kaede=ur.yml
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$kaede/runs?per_page=10" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          [ "$n" != 0 ] || gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$kaede/dispatches" -f ref=main
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Meld fejl (kun mellem 12 og 13 UTC, så der ikke kommer en mail hvert kvarter)
         if: steps.bots.outcome == 'failure'
         run: |
-          echo "Mindst ét marked fejlede, se loggen ovenfor. Manglende dage hentes ved næste kørsel."
+          echo "Mindst én af botterne fejlede, se loggen ovenfor. Der prøves igen ved næste kørsel."
           test "$(date -u +%H)" != 12
