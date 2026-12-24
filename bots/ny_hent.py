@@ -77,9 +77,9 @@ def deribit(val, aar):
     ms = lambda t: int(t.timestamp() * 1000)
     P = {}; o = 0
     while True:
-        r = (kald(f"https://www.deribit.com/api/v2/public/get_delivery_prices?index_name={val.lower()}_usd&count=1000&offset={o}") or {}).get("result", {}).get("data", [])
+        r = (kald(f"https://www.deribit.com/api/v2/public/get_delivery_prices?index_name={val.lower()}_usd&count=100&offset={o}") or {}).get("result", {}).get("data", [])
         P |= {x["date"]: x["delivery_price"] for x in r}; o += len(r)
-        if len(r) < 1000: break
+        if not r: break
     ud, dag, manglede = [], datetime(aar, 1, 1, tzinfo=timezone.utc), 0
     while dag.year == aar and dag < datetime(2026, 12, 24, tzinfo=timezone.utc):
         for time_, minut in ((0, 30), (8, 40)):
@@ -102,7 +102,20 @@ def deribit(val, aar):
     print(val, aar, len(ud), "handler,", len(P), "afregninger, manglede", manglede)
 
 
+def proev():
+    """Hvor langt tilbage giver Deribit handler?"""
+    for d in ("2021-06-01", "2023-06-01", "2024-06-01", "2024-10-20", "2024-12-01"):
+        t = int(datetime.fromisoformat(d + "T08:00:00+00:00").timestamp() * 1000)
+        for vaert in ("history", "www"):
+            for navn, q in (("time", f"get_last_trades_by_currency_and_time?currency=BTC&kind=option&start_timestamp={t}&end_timestamp={t + 2400000}&count=1000&include_old=true&sorting=asc"),
+                            ("time2", f"get_last_trades_by_currency_and_time?currency=BTC&kind=option&start_timestamp={t}&end_timestamp={t + 2400000}&count=1000"),
+                            ("cur", f"get_last_trades_by_currency?currency=BTC&kind=option&start_timestamp={t}&end_timestamp={t + 2400000}&count=1000&include_old=true")):
+                r = (kald(f"https://{vaert}.deribit.com/api/v2/public/{q}") or {}).get("result") or {}
+                T = r.get("trades", []); print(d, vaert, navn, len(T), r.get("has_more"), T[0]["instrument_name"] if T else "", flush=True)
+
+
 if __name__ == "__main__":
     t = time.time()
+    if sys.argv[1] == "proev": proev(); sys.exit()
     upbit(int(sys.argv[2]), int(sys.argv[3])) if sys.argv[1] == "upbit" else deribit(sys.argv[2], int(sys.argv[3]))
     print(round(time.time() - t), "sek.")

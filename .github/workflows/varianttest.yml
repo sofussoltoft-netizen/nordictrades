@@ -5,6 +5,8 @@ on:
     inputs:
       hvad:
         default: ny_optioner
+      arg:
+        default: ""
       laast:
         default: ""
 
@@ -86,7 +88,8 @@ jobs:
         with:
           path: nydata
           key: ny1-upbit 5 6
-      - run: python -W ignore -m bots.$HVAD
+      - run: python -W ignore -m bots.$HVAD $ARG
         env:
           HVAD: ${{ inputs.hvad }}
           LAAST: ${{ inputs.laast }}
+          ARG: ${{ inputs.arg }}
