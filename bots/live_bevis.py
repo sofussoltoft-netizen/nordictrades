@@ -14,24 +14,32 @@ HAARD = lambda a: a.split("-")[1] in ("2", "4", "6", "8")
 START = lambda a: 145. if (a.split("-")[1] in ("1", "2", "5", "6") if a.startswith("live") else a.split("-")[1] in ("1", "2")) else 725.
 
 
-def handler(par, fra, til):
-    q, ud = dict(symbol=par, start_date=int(fra * 1000), end_date=int(til * 1000), limit=100), []
-    for _ in range(900):
+def stykke(a):
+    """Ét pars handler i ét tidsrum."""
+    par, fra, til = a; q, ud, fejl = dict(symbol=par, start_date=int(fra * 1000), end_date=int(til * 1000) - 1, limit=100), [], None
+    for _ in range(400):
         for forsoeg in range(6):
             try: r = rx.revolut("/trades/all", **q); break
-            except Exception as e:
-                time.sleep(2 * 2 ** forsoeg)
-        else: print("DB mangler", par, repr(e)[:80]); break
+            except Exception as e: fejl = repr(e)[:120]; time.sleep(1.5 * 2 ** forsoeg)
+        else: print("DB mangler", par, round((til - ud[-1][0]) / 60 if ud else (til - fra) / 60), "min", fejl, flush=True); break
         ud += [(x["timestamp"] / 1000, float(x["price"]), float(x["quantity"]), 1 if x["side"] == "buy" else -1) for x in r.get("data", [])]
         q["cursor"] = (r.get("metadata") or {}).get("next_cursor")
         if not q["cursor"] or not r.get("data"): break
-    return np.array(sorted(ud)).reshape(-1, 4)
+    return par, ud
+
+
+def hent(R):
+    """Kun de timer, hvor vi selv handlede parret (og en halv time efter salget)."""
+    S = sorted({(r["par"], h) for r in R for x, y in ((int(r["koebt"]) - 10, int(r["koebt"]) + 100), (int(r["solgt"]) - 10, int(r["solgt"]) + 1800)) for h in range(x // 3600, y // 3600 + 1)}); T = defaultdict(list); a = time.time()
+    with ThreadPoolExecutor(4) as ex:
+        for p, ud in ex.map(stykke, [(p, h * 3600, (h + 1) * 3600) for p, h in S]): T[p] += ud
+    print("DB", len(S), "par-timer hentet paa", round(time.time() - a), "sek.", flush=True)
+    return {p: np.array(sorted(T[p])).reshape(-1, 4) for p in {r["par"] for r in R}}
 
 
 def main():
     R = [r for f in ("live_idag.csv", "vild_idag.csv", "dybe_idag.csv") for r in csv.DictReader(open(os.path.join(H, f))) if int(r["koebt"]) >= D0]
-    P = sorted({r["par"] for r in R}); fra = {p: min(int(r["koebt"]) for r in R if r["par"] == p) - 120 for p in P}; til = {p: max(int(r["solgt"]) for r in R if r["par"] == p) + 1800 for p in P}
-    with ThreadPoolExecutor(3) as ex: T = dict(zip(P, ex.map(lambda p: handler(p, fra[p], til[p]), P)))
+    T = hent(R); P = sorted(T)
     print("DB par", len(P), "handler", sum(map(len, T.values())), flush=True)
     G = defaultdict(list)
     for r in R:
