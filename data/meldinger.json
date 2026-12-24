@@ -121,5 +121,20 @@
     }
    }
   ]
+ },
+ {
+  "tid": 1798084808,
+  "titel": "Binance Will Extend the Monitoring Tag to Include BB, JOE, MANTRA, RVN, SAGA, STRAX, TNSR & WAXP on 2026-12-24",
+  "type": "overvåges",
+  "moenter": [
+   "BB",
+   "JOE",
+   "MANTRA",
+   "RVN",
+   "SAGA",
+   "STRAX",
+   "TNSR",
+   "WAXP"
+  ]
  }
 ]
