@@ -62,7 +62,7 @@ footer{padding-top:18px;padding-bottom:40px}
 // De tre botter. Tallene kommer fra data.json, teksterne står her.
 const BOTTER = [
   {id: "melding", navn: "Meldinger fra børser", status: "Mest lovende",
-   tekst: "Når Binance fjerner en kryptomønt, eller Upbit i Korea sætter den på, falder den tit i timerne efter. En time efter meldingen spiller botten på, at mønten falder. Den lukker igen efter højst otte timer.",
+   tekst: "Når Binance fjerner en kryptomønt eller advarer om, at det kan ske, falder den tit i timerne efter. Det samme sker, når Upbit i Korea sætter en ny mønt på. En time efter meldingen spiller botten på, at mønten falder. Den lukker igen efter højst otte timer.",
    dom: "Der kommer kun cirka tre handler om måneden. Derfor ved vi først til sommer, om den holder.",
    gamle: ["På Krakens gamle priser siden januar 2024 gav reglen 10 % om måneden. 28 af 36 måneder gav plus, og det største fald undervejs var 20 %.", "Det seneste halve år gav den kun cirka 4 % om måneden."],
    tjek: "De samme mønter faldt ikke på de 29 dage før meldingen. Det er altså meldingen, der virker.",
@@ -147,7 +147,7 @@ function maanedsgraf() {
 
 const GRUND = {"findes ikke på Kraken": "kan ikke handles på Kraken eller OKX", "kan ikke handles på Kraken": "kan ikke handles på Kraken eller OKX", "for langt mellem købs- og salgspris": "for dyr at handle", "for sent på dagen": "meldingen kom for sent på dagen", "ingen kurs": "ingen kurs"};
 function melding(m, nu) {
-  const skete = {fjernes: "Binance fjerner", overvåges: "Binance overvåger"}[m.type] ?? "Upbit sætter på:", linjer = {};
+  const skete = {fjernes: "Binance fjerner", overvåges: "Binance advarer om"}[m.type] ?? "Upbit sætter på:", linjer = {};
   for (const h of m.handler) if (h.grund) (linjer[GRUND[h.grund] ?? h.grund] ??= []).push(h.moent);
   const handlet = m.handler.filter(h => h.afkast != null).map(h => `${h.moent} ${pct(h.afkast)} på ${h.boers}`);
   const mangler = Object.entries(linjer).map(([grund, l]) => `${og(l)}: ${grund}`);
@@ -164,12 +164,12 @@ function handler(b, nu) {
 function kort(o, b, nu) {
   const top = [lav("h2", {}, o.navn), lav("span", {className: "status"}, o.status)];
   if (!b) return lav("article", {}, ...top, lav("p", {className: "mut"}, "Tallene kunne ikke hentes. De kommer igen ved næste opdatering."), lav("p", {}, o.tekst));
-  const til = b.til ?? nu, m = b.start && maal(b.start, til);
+  const til = b.til ?? nu, m = b.start && maal(b.start, til), ny = b.meldinger?.find(m => !m.faerdig);
   const midt = b.start ? [
     lav("div", {className: "saldo"}, `${tal(b.saldo)} kr.`),
     lav("p", {}, `${pct(b.saldo / 1000 - 1)} siden ${dag(b.start)} Med 5 % om måneden skulle der være ${tal(m)} kr. nu.`),
     ...saldograf(b, b.start, til),
-    lav("p", {className: "small mut"}, b.handler ? `${b.handler} handler, ${b.plus} i plus. ` : "Ingen handler endnu. ", b.uden ? `Uden den bedste mønt, ${b.uden[0]}, var der ${tal(b.uden[1])} kr. ` : null, b.til ? `Tal til ${tid(b.til)}, næste om få timer.` : null)]
+    lav("p", {className: "small mut"}, b.handler ? `${b.handler} handler, ${b.plus} i plus. ` : "Ingen handler endnu. ", ny ? `Der kom en melding ${tid(ny.tid)}. Resultatet kommer efter kl. ${kl(ny.slut)}. ` : null, b.uden ? `Uden den bedste mønt, ${b.uden[0]}, var der ${tal(b.uden[1])} kr. ` : null, b.til ? `Tal til ${tid(b.til)}, næste om få timer.` : null)]
     : [lav("div", {className: "saldo"}, "1.000 kr."), lav("p", {}, "Den går i gang sent om aftenen 23. december. De første tal kommer i løbet af natten.")];
   if (b.tavs?.length) midt.push(lav("p", {className: "small mut"}, `${og(b.tavs)} svarede ikke sidst. Der prøves igen om en halv time.`));
   return lav("article", {}, ...top, ...midt, lav("p", {}, o.tekst), lav("p", {className: "small mut"}, o.dom),
