@@ -2,6 +2,11 @@ name: Prøvebane
 
 on:
   workflow_dispatch:
+    inputs:
+      hvad:
+        default: ny_optioner
+      laast:
+        default: ""
 
 permissions:
   contents: read
@@ -9,21 +14,79 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      max-parallel: 10
-      matrix:
-        hvad: [upbit 0 6, upbit 1 6, upbit 2 6, upbit 3 6, upbit 4 6, upbit 5 6, deribit BTC 2021, deribit BTC 2022, deribit BTC 2023, deribit BTC 2024, deribit BTC 2025, deribit BTC 2026, deribit ETH 2023, deribit ETH 2024, deribit ETH 2025, deribit ETH 2026]
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install -q numpy
-      - run: python -W ignore -m bots.ny_hent ${{ matrix.hvad }}
-      # Kurserne må ikke lægges offentligt ud, så de gemmes kun i Actions' interne cache.
-      - uses: actions/cache/save@v5
+      # Kurserne ligger kun i Actions' interne cache.
+      - uses: actions/cache/restore@v5
         with:
           path: nydata
-          key: ny1-${{ matrix.hvad }}
+          key: ny1-deribit BTC 2021
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit BTC 2022
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit BTC 2023
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit BTC 2024
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit BTC 2025
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit BTC 2026
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit ETH 2023
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit ETH 2024
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit ETH 2025
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-deribit ETH 2026
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-upbit 0 6
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-upbit 1 6
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-upbit 2 6
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-upbit 3 6
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-upbit 4 6
+      - uses: actions/cache/restore@v5
+        with:
+          path: nydata
+          key: ny1-upbit 5 6
+      - run: python -W ignore -m bots.$HVAD
+        env:
+          HVAD: ${{ inputs.hvad }}
+          LAAST: ${{ inputs.laast }}
