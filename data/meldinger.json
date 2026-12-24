@@ -135,6 +135,45 @@
    "STRAX",
    "TNSR",
    "WAXP"
+  ],
+  "handler": [
+   {
+    "moent": "BB",
+    "grund": "findes ikke på Kraken"
+   },
+   {
+    "moent": "JOE",
+    "grund": "findes ikke på Kraken"
+   },
+   {
+    "moent": "MANTRA",
+    "grund": "findes ikke på Kraken"
+   },
+   {
+    "moent": "RVN",
+    "grund": "findes ikke på Kraken"
+   },
+   {
+    "moent": "SAGA",
+    "ind": 1798088460,
+    "ud": 1798117260,
+    "salg": 0.01097,
+    "koeb": 0.01137,
+    "rente": 0.000913,
+    "afkast": -0.03655
+   },
+   {
+    "moent": "STRAX",
+    "grund": "findes ikke på Kraken"
+   },
+   {
+    "moent": "TNSR",
+    "grund": "findes ikke på Kraken"
+   },
+   {
+    "moent": "WAXP",
+    "grund": "findes ikke på Kraken"
+   }
   ]
  }
 ]
