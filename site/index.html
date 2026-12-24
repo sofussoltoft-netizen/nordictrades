@@ -169,7 +169,7 @@ function kort(o, b, nu) {
     lav("div", {className: "saldo"}, `${tal(b.saldo)} kr.`),
     lav("p", {}, `${pct(b.saldo / START_KR - 1)} siden ${dag(b.start)} Med 5 % om måneden skulle der være ${tal(m)} kr. nu.`),
     ...saldograf(b, b.start, til),
-    lav("p", {className: "small mut"}, b.handler ? `${b.handler} handler, ${b.plus} i plus. ` : "Ingen handler endnu. ", ny ? `Der kom en melding ${tid(ny.tid)}. Resultatet kommer efter kl. ${kl(ny.slut)}. ` : null, b.uden ? `Uden den bedste mønt, ${b.uden[0]}, var der ${tal(b.uden[1])} kr. ` : null, b.til ? `Tal til ${tid(b.til)}, næste om få timer.` : null)]
+    lav("p", {className: "small mut"}, b.handler ? `${b.handler} ${b.handler === 1 ? "handel" : "handler"}, ${b.plus} i plus. ` : "Ingen handler endnu. ", ny ? `Der kom en melding ${tid(ny.tid)}. Resultatet kommer efter kl. ${kl(ny.slut)}. ` : null, b.uden ? `Uden den bedste mønt, ${b.uden[0]}, var der ${tal(b.uden[1])} kr. ` : null, b.til ? `Tal til ${tid(b.til)}, næste om få timer.` : null)]
     : [lav("div", {className: "saldo"}, `${tal(START_KR)} kr.`), lav("p", {}, "Den går i gang sent om aftenen 23. december. De første tal kommer i løbet af natten.")];
   if (b.tavs?.length) midt.push(lav("p", {className: "small mut"}, `${og(b.tavs)} svarede ikke sidst. Der prøves igen om en halv time.`));
   return lav("article", {}, ...top, ...midt, lav("p", {}, o.tekst), lav("p", {className: "small mut"}, o.dom),
