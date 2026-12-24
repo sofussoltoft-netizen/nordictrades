@@ -60,13 +60,11 @@ jobs:
       - uses: actions/deploy-pages@v5
         if: steps.site.outputs.on == 'true'
         id: pages
-      - name: Sæt livebotten i gang igen, hvis den er gået i stå. Efter Revolut X-forsøget tager uret over
+      - name: Sæt livebotten i gang igen, hvis den er gået i stå
         if: always()
         continue-on-error: true
         run: |
-          dag=$(date -u +%F)
-          [[ "$dag" < "2027-07-02" ]] || exit 0
-          [[ "$dag" < "2027-01-07" ]] && kaede=revolutx_live.yml || kaede=ur.yml
+          kaede=revolutx_live.yml
           n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$kaede/runs?per_page=10" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
           [ "$n" != 0 ] || gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$kaede/dispatches" -f ref=main
         env:

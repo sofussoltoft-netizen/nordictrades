@@ -27,7 +27,7 @@ import numpy as np
 from . import revolutx as rx
 from .meldinger import START_KR
 
-START, SLUT = "2026-12-23", "2027-01-06"
+START = "2026-12-23"
 # startkapital i USD; andel af vores salg, andre tager; gebyr på faste bud; så meget dyrere køber vi; et billede (ca. et sekund) langsommere
 VILKAAR = ((145., 0., 0., 0., False), (145., .8, .0009, .0005, True), (725., 0., 0., 0., False), (725., .8, .0009, .0005, True))
 # og så langt under Binance skal salgsbuddet ligge; salg over midten; i de sidste også sekunder til salg til markedet, og så langt over Binance skal et købsbud ligge, før vi sælger til det
@@ -405,7 +405,7 @@ def laes(data=rx.DATA, vild=False):
 
 def main(minutter=320., data=rx.DATA, nu=None, dybe=False):
     nu = nu or datetime.now(timezone.utc)
-    if not START <= str(nu.date()) <= SLUT:
+    if str(nu.date()) < START:
         print("revolutx_live: kører ikke nu")
         return
     par, trin = vaelg(str(nu.date()))
@@ -448,7 +448,7 @@ def site_data(navn, data=rx.DATA):
     for h in H:
         moenter[h["par"].split("/")[0]] += h["kr"]
     bedst = max(moenter, key=moenter.get, default=None)
-    return dict(start=min(tider, default=None), slut=SLUT, til=max((t + 60 * int(r["minutter"]) for t, r in zip(tider, gange)), default=None), saldo=saldo,
+    return dict(start=min(tider, default=None), til=max((t + 60 * int(r["minutter"]) for t, r in zip(tider, gange)), default=None), saldo=saldo,
                 uden=[bedst, round(saldo - moenter[bedst], 2)] if saldo > START_KR and bedst else None,             # hviler gevinsten på én mønt?
                 handler=len(H), plus=sum(h["resultat"] > 0 for h in H), kurve=[[h["solgt"], round(START_KR + float(k), 2)] for h, k in zip(H, np.cumsum([h["kr"] for h in H]))], seneste=H[::-1][:12])
 
