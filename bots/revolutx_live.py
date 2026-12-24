@@ -19,7 +19,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from collections import deque
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 
 import numpy as np
@@ -443,7 +443,12 @@ def site_data(navn, data=rx.DATA):
     kr = 1000 / GRUPPER[i][konto][0]
     tider = [int(datetime.fromisoformat(r["start"].replace("Z", "+00:00")).timestamp()) for r in gange]
     H = [dict(par=r["par"], koebt=int(r["koebt"]), solgt=int(r["solgt"]), resultat=float(r["resultat"]), kr=round(kr * float(r["resultat"]) * float(r["beloeb"]) * (1 + rx.TAKER), 2)) for r in sorted(handler, key=lambda r: int(r["solgt"]))]
-    return dict(start=min(tider, default=None), slut=SLUT, til=max((t + 60 * int(r["minutter"]) for t, r in zip(tider, gange)), default=None), saldo=round(kr * float(gange[-1]["saldo"]), 2) if gange else 1000.,
+    saldo, moenter = round(kr * float(gange[-1]["saldo"]), 2) if gange else 1000., defaultdict(float)
+    for h in H:
+        moenter[h["par"].split("/")[0]] += h["kr"]
+    bedst = max(moenter, key=moenter.get, default=None)
+    return dict(start=min(tider, default=None), slut=SLUT, til=max((t + 60 * int(r["minutter"]) for t, r in zip(tider, gange)), default=None), saldo=saldo,
+                uden=[bedst, round(saldo - moenter[bedst], 2)] if saldo > 1000 and bedst else None,             # hviler gevinsten på én mønt?
                 handler=len(H), plus=sum(h["resultat"] > 0 for h in H), kurve=[[h["solgt"], round(1000 + float(k), 2)] for h, k in zip(H, np.cumsum([h["kr"] for h in H]))], seneste=H[::-1][:12])
 
 

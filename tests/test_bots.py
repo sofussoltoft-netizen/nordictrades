@@ -405,8 +405,9 @@ def test_live_accounts(tmp_path, monkeypatch):
     d = revolutx_live.site_data("glemte", tmp_path)
     assert d["saldo"] == pytest.approx(1000 * 1.02 ** 2, abs=1e-2) and d["handler"] == d["plus"] == 2 and [d["start"], d["til"]] == [datetime.fromisoformat(f"2026-12-23T{kl}+00:00").timestamp() for kl in ("00:01", "06:30")]
     assert d["kurve"][1] == [700, pytest.approx(1000 + 2 * 1000 / 145 * .36 * 1.0009, abs=.01)] and d["seneste"][0]["par"] == "AAA/USD"
+    assert d["uden"] == ["AAA", pytest.approx(d["saldo"] - 2 * 1000 / 145 * .36 * 1.0009, abs=.01)]
     # De dybe konti kører for sig selv.
-    assert revolutx_live.site_data("dybe", tmp_path) == dict(start=None, slut=revolutx_live.SLUT, til=None, saldo=1000., handler=0, plus=0, kurve=[], seneste=[])
+    assert revolutx_live.site_data("dybe", tmp_path) == dict(start=None, slut=revolutx_live.SLUT, til=None, saldo=1000., uden=None, handler=0, plus=0, kurve=[], seneste=[])
     revolutx_live.main(60, tmp_path, datetime.fromisoformat("2026-12-23T22:00+00:00"), dybe=True)
     assert kaldt[-1] == (145., "net-4", 725., 4) and revolutx_live.site_data("dybe", tmp_path)["saldo"] == pytest.approx(1020, abs=.01) and revolutx_live.site_data("glemte", tmp_path) == d
 
