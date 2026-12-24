@@ -47,7 +47,7 @@ footer{padding-top:18px;padding-bottom:40px}
 <body>
 <header>
 <h1>NordicTrades</h1>
-<p>Tre botter handler på papir med 1.000 kr. hver. Målet er 5 % om måneden efter gebyrer.</p>
+<p>Tre botter handler på papir med 5.000 kr. hver. Målet er 5 % om måneden efter gebyrer.</p>
 <p class="mut small" id="tid">Henter tal …</p>
 </header>
 <main>
@@ -70,19 +70,19 @@ const BOTTER = [
   {id: "glemte", navn: "Glemte bud", status: "Ikke bevist",
    tekst: "Når kursen stiger på Binance, glemmer nogle at flytte deres salgsbud på Revolut X. Botten køber til den gamle, billige pris og sælger mønten igen samme dag.",
    dom: "Dommen falder 6. januar.",
-   gamle: ["På 48 gamle dage gav reglen cirka 4 % om dagen, selv når der regnes forsigtigt. Så godt går det ikke på rigtige bud. Stol derfor kun på tallet øverst."],
+   gamle: ["På 16 tilfældige dage siden juli gav reglen cirka 1 % om dagen i snit, når der regnes forsigtigt. Men hele gevinsten kom fra to af dagene, og kun 8 af de 16 gav plus."],
    tjek: "Tallet øverst er regnet forsigtigt: Botten er et sekund langsommere end i virkeligheden, andre snupper 80 % af salgene, og alle bud koster gebyr.",
-   risiko: ["Andre botter kan være hurtigere.", "Der er kun få penge i hvert bud, så gevinsten vokser ikke med kontoen.", "Revolut X kan ændre gebyrer og regler."]},
+   risiko: ["Andre botter kan være hurtigere.", "En stor del af gevinsten kommer fra få mønter.", "Der er kun få penge i hvert bud, så en meget større konto ville tjene mindre i procent.", "Revolut X kan ændre gebyrer og regler."]},
   {id: "dybe", navn: "Dybe bud", status: "Ikke bevist",
    tekst: "Botten har hele tiden købsbud liggende 2 % under kursen på Revolut X. De bliver ramt, når nogen sælger så meget på én gang, at kursen dykker et øjeblik. Bagefter sælger botten mønten igen samme dag.",
    dom: "Den første udgave regnede forkert, så den er startet forfra. Dommen falder 6. januar.",
-   gamle: ["På 60 gamle dage gav reglen cirka 1 % om dagen, når der regnes forsigtigt. Gevinsten er ujævn, og cirka hver tredje dag gav tab eller ingenting."],
+   gamle: ["På 16 tilfældige dage siden juli gav reglen cirka 0,2 % om dagen i snit, når der regnes forsigtigt. Kun 7 af de 16 dage gav plus."],
    tjek: "Tallet øverst er regnet forsigtigt: Botten er et sekund langsommere end i virkeligheden, andre snupper 80 % af handlerne, og alle bud koster gebyr.",
    risiko: ["En stor del af gevinsten kommer fra få mønter.", "Falder en mønt videre, står botten med den.", "Revolut X kan ændre gebyrer og regler."]},
 ];
 // Meldings-reglen på gamle priser, måned for måned siden januar 2024, i procent.
 const MAANEDER = [-3.4, 8.7, 0, 5.6, 8.4, 10.1, 18, -2.9, -2.3, 16.9, 13.6, 36.7, 21.5, .3, 15.7, 19.8, 9.9, 6.5, 23.9, -.5, 50.4, 8, 0, 2.6, 9.6, 4.2, 12.5, 18.6, 26.5, 12.3, 4.3, -2.5, 8.3, -.8, 5.9, 8.1];
-const MAAL = .05, MAANED = 30.44 * 86400;
+const START_KR = 5000, MAAL = .05, MAANED = 30.44 * 86400;
 
 const saml = t => t.replace(/(\d) (%|kr\.)/g, "$1\u00a0$2").replaceAll("Revolut X", "Revolut\u00a0X");      // må ikke deles over to linjer
 const lav = (navn, egenskaber = {}, ...born) => { const e = Object.assign(document.createElement(navn), egenskaber); e.append(...born.filter(b => b != null).map(b => typeof b === "string" ? saml(b) : b)); return e; };
@@ -91,7 +91,7 @@ const tal = (x, d = 0) => x.toLocaleString("da-DK", {minimumFractionDigits: d, m
 const pct = (x, d = 1) => { const t = tal(Math.abs(x * 100), d); return (/[1-9]/.test(t) ? x > 0 ? "+" : "−" : "") + t + " %"; };
 const dato = (t, o) => new Date(t * 1000).toLocaleString("da-DK", {timeZone: "Europe/Copenhagen", ...o});
 const dag = t => dato(t, {day: "numeric", month: "short"}), kl = t => dato(t, {hour: "2-digit", minute: "2-digit"}), tid = t => `${dag(t)} kl. ${kl(t)}`;
-const maal = (start, t) => 1000 * (1 + MAAL) ** (Math.max(0, t - start) / MAANED);
+const maal = (start, t) => START_KR * (1 + MAAL) ** (Math.max(0, t - start) / MAANED);
 const og = l => l.length > 1 ? l.slice(0, -1).join(", ") + " og " + l.at(-1) : l[0];
 
 // Viser en lille tekst ved det punkt, musen eller fingeren er tættest på.
@@ -114,10 +114,10 @@ function peg(graf, tegning, bredde, find) {
 }
 
 function saldograf(b, start, nu) {
-  const B = 320, H = 120, V = 44, O = 8, N = 20, slut = Math.max(nu, start + 86400), punkter = [[start, 1000], ...b.kurve, [Math.max(nu, b.kurve.at(-1)?.[0] ?? 0), b.saldo]];
-  const alle = [...punkter.map(p => p[1]), maal(start, slut), 1000], luft = Math.max(10, (Math.max(...alle) - Math.min(...alle)) * .15), loft = Math.max(...alle) + luft, gulv = Math.min(...alle) - luft;
+  const B = 320, H = 120, V = 44, O = 8, N = 20, slut = Math.max(nu, start + 86400), punkter = [[start, START_KR], ...b.kurve, [Math.max(nu, b.kurve.at(-1)?.[0] ?? 0), b.saldo]];
+  const alle = [...punkter.map(p => p[1]), maal(start, slut), START_KR], luft = Math.max(50, (Math.max(...alle) - Math.min(...alle)) * .15), loft = Math.max(...alle) + luft, gulv = Math.min(...alle) - luft;
   const x = t => V + (t - start) / (slut - start) * (B - V - 4), y = v => O + (loft - v) / (loft - gulv) * (H - O - N);
-  const g = svg("svg", {viewBox: `0 0 ${B} ${H}`, role: "img", "aria-label": `1.000 kr. er blevet til ${tal(b.saldo)} kr. Målet er ${tal(maal(start, nu))} kr.`});
+  const g = svg("svg", {viewBox: `0 0 ${B} ${H}`, role: "img", "aria-label": `${tal(START_KR)} kr. er blevet til ${tal(b.saldo)} kr. Målet er ${tal(maal(start, nu))} kr.`});
   const trin = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 1e4, 1e5].find(s => (loft - gulv) / s <= 4);
   for (let v = Math.ceil(gulv / trin) * trin; v <= loft; v += trin) g.append(svg("line", {x1: V, x2: B, y1: y(v), y2: y(v), stroke: "var(--line)"}), svg("text", {x: V - 6, y: y(v) + 4, "text-anchor": "end"}, tal(v)));
   g.append(svg("text", {x: V, y: H - 4}, dag(start)), svg("text", {x: B, y: H - 4, "text-anchor": "end"}, dag(slut)));
@@ -167,10 +167,10 @@ function kort(o, b, nu) {
   const til = b.til ?? nu, m = b.start && maal(b.start, til), ny = b.meldinger?.find(m => !m.faerdig);
   const midt = b.start ? [
     lav("div", {className: "saldo"}, `${tal(b.saldo)} kr.`),
-    lav("p", {}, `${pct(b.saldo / 1000 - 1)} siden ${dag(b.start)} Med 5 % om måneden skulle der være ${tal(m)} kr. nu.`),
+    lav("p", {}, `${pct(b.saldo / START_KR - 1)} siden ${dag(b.start)} Med 5 % om måneden skulle der være ${tal(m)} kr. nu.`),
     ...saldograf(b, b.start, til),
     lav("p", {className: "small mut"}, b.handler ? `${b.handler} handler, ${b.plus} i plus. ` : "Ingen handler endnu. ", ny ? `Der kom en melding ${tid(ny.tid)}. Resultatet kommer efter kl. ${kl(ny.slut)}. ` : null, b.uden ? `Uden den bedste mønt, ${b.uden[0]}, var der ${tal(b.uden[1])} kr. ` : null, b.til ? `Tal til ${tid(b.til)}, næste om få timer.` : null)]
-    : [lav("div", {className: "saldo"}, "1.000 kr."), lav("p", {}, "Den går i gang sent om aftenen 23. december. De første tal kommer i løbet af natten.")];
+    : [lav("div", {className: "saldo"}, `${tal(START_KR)} kr.`), lav("p", {}, "Den går i gang sent om aftenen 23. december. De første tal kommer i løbet af natten.")];
   if (b.tavs?.length) midt.push(lav("p", {className: "small mut"}, `${og(b.tavs)} svarede ikke sidst. Der prøves igen om en halv time.`));
   return lav("article", {}, ...top, ...midt, lav("p", {}, o.tekst), lav("p", {className: "small mut"}, o.dom),
     lav("details", {}, lav("summary", {}, b.meldinger ? "Seneste meldinger" : "Seneste handler"), ...handler(b, nu)),

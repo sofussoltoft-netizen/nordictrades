@@ -23,7 +23,7 @@ IND, HOLD, VENT, SPREAD, GEBYR = 3600, 28800, 1800, 1.5, .0005      # sekunder, 
 SIDST, MINDST = 85800, 3600                                         # alt er lukket 23.50 UTC; er der under en time til det, handles der ikke
 STOP, STOPSPREAD = .3, 4                                            # kun Upbit: lukkes, når købsprisen to minutter i træk er steget 30 % og bogen ikke er tom
 BINANCE, NOTERES = ("fjernes", "overvåges"), ("sættes på Upbit",)
-START_KR = 1000.
+START_KR = 5000.
 KATEGORIER = (161, 49)                                              # Binances "Delisting" og "Latest Binance News"
 MOENT = r"\b[A-Z0-9]{1,12}\b"
 KRAKEN = "https://futures.kraken.com/"
@@ -249,7 +249,7 @@ def afregn_okx(x):
 # ---------- regnskab ----------
 
 def regnskab(M):
-    """[(lukket, saldo, afkast, melding)] for 1.000 kr. Flere meldinger på samme dag handles med hele kontoen efter hinanden, for de overlapper sjældent."""
+    """[(lukket, saldo, afkast, melding)] for en konto på 5.000 kr. Flere meldinger på samme dag handles med hele kontoen efter hinanden, for de overlapper sjældent."""
     saldo, ud = START_KR, []
     for x in M:
         h = [h.get("okx", h) for h in x.get("handler") or []]

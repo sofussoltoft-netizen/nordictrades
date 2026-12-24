@@ -403,13 +403,13 @@ def test_live_accounts(tmp_path, monkeypatch):
     assert len(gange) == len(handler) == 16 and {r["konto"] for r in gange} == {*revolutx_live.KONTI} and (gange[0]["set"], gange[0]["naaet"]) == ("7", "6") and float(gange[8]["afkast"]) == pytest.approx(.01)
     # De vilde konti har egne filer, og siden viser kun den ene af dem, i kroner.
     d = revolutx_live.site_data("glemte", tmp_path)
-    assert d["saldo"] == pytest.approx(1000 * 1.02 ** 2, abs=1e-2) and d["handler"] == d["plus"] == 2 and [d["start"], d["til"]] == [datetime.fromisoformat(f"2026-12-23T{kl}+00:00").timestamp() for kl in ("00:01", "06:30")]
-    assert d["kurve"][1] == [700, pytest.approx(1000 + 2 * 1000 / 145 * .36 * 1.0009, abs=.01)] and d["seneste"][0]["par"] == "AAA/USD"
-    assert d["uden"] == ["AAA", pytest.approx(d["saldo"] - 2 * 1000 / 145 * .36 * 1.0009, abs=.01)]
+    assert d["saldo"] == pytest.approx(5000 * 1.02 ** 2, abs=1e-2) and d["handler"] == d["plus"] == 2 and [d["start"], d["til"]] == [datetime.fromisoformat(f"2026-12-23T{kl}+00:00").timestamp() for kl in ("00:01", "06:30")]
+    assert d["kurve"][1] == [700, pytest.approx(5000 + 2 * 5000 / 725 * .36 * 1.0009, abs=.01)] and d["seneste"][0]["par"] == "AAA/USD"
+    assert d["uden"] == ["AAA", pytest.approx(d["saldo"] - 2 * 5000 / 725 * .36 * 1.0009, abs=.01)]
     # De dybe konti kører for sig selv.
-    assert revolutx_live.site_data("dybe", tmp_path) == dict(start=None, slut=revolutx_live.SLUT, til=None, saldo=1000., uden=None, handler=0, plus=0, kurve=[], seneste=[])
+    assert revolutx_live.site_data("dybe", tmp_path) == dict(start=None, slut=revolutx_live.SLUT, til=None, saldo=5000., uden=None, handler=0, plus=0, kurve=[], seneste=[])
     revolutx_live.main(60, tmp_path, datetime.fromisoformat("2026-12-23T22:00+00:00"), dybe=True)
-    assert kaldt[-1] == (145., "net-4", 725., 4) and revolutx_live.site_data("dybe", tmp_path)["saldo"] == pytest.approx(1020, abs=.01) and revolutx_live.site_data("glemte", tmp_path) == d
+    assert kaldt[-1] == (145., "net-4", 725., 4) and revolutx_live.site_data("dybe", tmp_path)["saldo"] == pytest.approx(5100, abs=.01) and revolutx_live.site_data("glemte", tmp_path) == d
 
 
 # ---------- meldings-botten ----------
@@ -506,9 +506,9 @@ def test_melding_update_og_regnskab(tmp_path, monkeypatch):
     assert m.update(tmp_path, t + 86400) == (M, ["Binance"])                                             # Binance svarer ikke: de gamle meldinger bliver stående
     M += [dict(ny[0], titel="mærke", type="overvåges", tid=t + 86400, handler=[dict(moent="CCC", afkast=-.05, ud=8), dict(moent="DDD", afkast=-.15, ud=9)])]
     d = m.site_data(M, ["OKX"])
-    assert d["kurve"] == [(7, 1100.), (9, 990.)] and (d["saldo"], d["handler"], d["plus"], d["tavs"]) == (990., 2, 1, ["OKX"])
+    assert d["kurve"] == [(7, 5500.), (9, 4950.)] and (d["saldo"], d["handler"], d["plus"], d["tavs"]) == (4950., 2, 1, ["OKX"])
     assert [x["afkast"] for x in d["meldinger"]] == [-.1, .1] and d["meldinger"][1]["handler"][1] == dict(moent="BBB", boers="Kraken", grund="findes ikke på Kraken")
-    assert m.site_data([]) == dict(start=1797984000, tavs=[], saldo=1000., handler=0, plus=0, kurve=[], meldinger=[])
+    assert m.site_data([]) == dict(start=1797984000, tavs=[], saldo=5000., handler=0, plus=0, kurve=[], meldinger=[])
 
 
 def test_okx_spread():
@@ -571,6 +571,6 @@ def test_side(tmp_path, monkeypatch):
     monkeypatch.setattr(meldinger, "meldinger", lambda fra: [])
     monkeypatch.setattr(meldinger, "noteringer", lambda fra: [])
     side = lambda: json.loads((tmp_path / "site" / "data.json").read_text())
-    assert not run.main(1.8e9, tmp_path) and side()["opdateret"] == 1.8e9 and all(side()[navn]["saldo"] == 1000 for navn in ("melding", "glemte", "dybe")) and side()["analyse"] == dict(dato="2027-01-03", tekst="Anden uge")
+    assert not run.main(1.8e9, tmp_path) and side()["opdateret"] == 1.8e9 and all(side()[navn]["saldo"] == 5000 for navn in ("melding", "glemte", "dybe")) and side()["analyse"] == dict(dato="2027-01-03", tekst="Anden uge")
     monkeypatch.setattr(meldinger, "update", lambda *a: 1 / 0)
     assert run.main(1.8e9, tmp_path) and "melding" not in side() and side()["glemte"]["handler"] == side()["dybe"]["handler"] == 0
