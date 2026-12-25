@@ -449,8 +449,8 @@ def opsaet():
     print("Kopiér alt mellem linjerne, og sæt det ind på https://exchange.revolut.com/account/api-keys\n" + "-" * 40 + f"\n{offentlig}" + "-" * 40)
     noegle = getpass.getpass("Sæt den API-nøgle ind, Revolut X giver dig (den vises ikke): ").strip()
     usd = float(input("Hvor mange dollar må botten højst bruge? ").replace(",", "."))
-    if not noegle or not 20 <= usd <= 1000:
-        sys.exit("Nøglen mangler, eller beløbet er ikke mellem 20 og 1.000 dollar. Prøv igen.")
+    if len(noegle) != 64 or not 20 <= usd <= 1000:
+        sys.exit("Nøglen er ikke på 64 tegn, eller beløbet er ikke mellem 20 og 1.000 dollar. Prøv igen.")
     with os.fdopen(os.open(konf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump(dict(noegle=noegle, usd=usd), f)
     print("Gemt. Kør nu: python -m bots.rigtig tjek")
