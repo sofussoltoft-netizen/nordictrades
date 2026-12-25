@@ -498,6 +498,11 @@ def main(hvad="", *a):
         return f.rename(f.with_name(f"rigtig_{int(time.time())}.json")) and None
     if hvad == "start":
         boers, usd = aaben()
+        try:
+            boers.saldi()
+        except Afvist as e:
+            print("Revolut X siger nej til nøglen:", e)
+            sys.exit(2)                                                                             # så systemd ikke prøver igen og igen
         return koer(Bot(boers, usd, MAPPE / "rigtig.json"))
     sys.exit(__doc__)
 

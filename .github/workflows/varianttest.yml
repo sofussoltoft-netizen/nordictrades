@@ -7,28 +7,20 @@ permissions:
   contents: read
 
 jobs:
-  run:
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - run: pip install -q -r requirements.txt cryptography
-      - name: Mindste ordrer
-        run: |
-          python - <<'P'
-          import collections, statistics as s
-          from bots import revolutx as rx
-          P = rx.revolut("/configuration/pairs"); P = P.get("data", P)
-          print(next(iter(P.items())))
-          q = [float(v.get("min_order_size_quote") or 0) for p, v in P.items() if p.endswith("/USD")]
-          print("mindste ordre i dollar", collections.Counter(q).most_common(5), "status", collections.Counter(v.get("status") for v in P.values()))
-          t = rx.revolut("/tickers"); t = t.get("data", t) if isinstance(t, dict) else t
-          k = {x["symbol"].replace("-", "/"): float(x.get("bid") or 0) for x in t}
-          x = sorted((float(v["min_order_size"]) * k.get(p, 0), p) for p, v in P.items() if p.endswith("/USD"))
-          print("min_order_size i dollar, største", x[-5:], "trin", max((float(v["base_step"]) * k.get(p, 0), p) for p, v in P.items() if p.endswith("/USD")))
-          P
-      - run: python -u -m bots.rigtig proev 300
-      - run: NORDICTRADES_MAPPE=$HOME/.nordictrades python - <<< "import json,os;print(open(os.path.expanduser('~/.nordictrades/proev.json')).read())"
+      - run: sudo GREN=${{ github.ref_name }} bash server/installer.sh
+      - run: |
+          set -x
+          bot status
+          printf 'falsk-noegle\n145\n' | bot opsaet
+          sudo ls -la /home/bot/.nordictrades
+          bot tjek 2>&1 | tail -3 || true
+          bot taend; sleep 20; systemctl status glemtebud --no-pager | head -20 || true
+          timeout -s TERM 60 sudo systemd-run --wait --pipe -q --uid=bot --working-directory=/opt/nordictrades --setenv=HOME=/home/bot /opt/bot-python/bin/python -u -m bots.rigtig proev 0.1 || true
+          sudo -u bot -H bash -c 'cd /opt/nordictrades; /opt/bot-python/bin/python -m bots.rigtig nulstil' 2>&1 | tail -1 || true
+          bot sluk
+          sudo GREN=${{ github.ref_name }} bash server/installer.sh | tail -1      # opdatering
