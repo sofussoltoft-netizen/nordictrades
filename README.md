@@ -24,7 +24,3 @@ Test: `python -m pytest tests`.
 
 De ca. 90 første botter, Nasdaq-forsøget og forsøget med fald i aktier blev fjernet, fordi de tabte penge eller ikke kunne nå målet. Koden ligger i historikken (`ef1810a`), og søgekoden på grenen `spor3-test`.
 Kontiene `dybe-1` til `dybe-4` blev stoppet samme dag på grund af en regnefejl og afløst af `net-1` til `net-4`.
-
-## AI-duellen
-
-`site/ai-duel/` er en selvstændig side, hvor 10 AI'er prøver at tjene mest på nettet med 10.000 kr. hver i papirpenge. Den bruger ikke botterne ovenfor. `data.json` bliver skiftet efter hver runde og er det eneste, der ændrer sig.
