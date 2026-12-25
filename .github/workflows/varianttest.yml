@@ -1,5 +1,6 @@
 name: Prøvebane
 
+# Nye idéer prøves på grenen spor3-test, som har sin egen udgave af filen. GitHub kan kun starte den, når filen også ligger her.
 on:
   workflow_dispatch:
 
@@ -7,20 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  server:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+  run:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - run: sudo GREN=${{ github.ref_name }} bash server/installer.sh
-      - run: |
-          set -x
-          bot status
-          printf 'falsk-noegle\n145\n' | bot opsaet
-          sudo ls -la /home/bot/.nordictrades
-          bot tjek 2>&1 | tail -3 || true
-          bot taend; sleep 20; systemctl status glemtebud --no-pager | head -20 || true
-          timeout -s TERM 60 sudo systemd-run --wait --pipe -q --uid=bot --working-directory=/opt/nordictrades --setenv=HOME=/home/bot /opt/bot-python/bin/python -u -m bots.rigtig proev 0.1 || true
-          sudo -u bot -H bash -c 'cd /opt/nordictrades; /opt/bot-python/bin/python -m bots.rigtig nulstil' 2>&1 | tail -1 || true
-          bot sluk
-          sudo GREN=${{ github.ref_name }} bash server/installer.sh | tail -1      # opdatering
+      - run: echo "Vælg grenen spor3-test."
